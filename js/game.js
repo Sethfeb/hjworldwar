@@ -43,6 +43,7 @@
     owner: new Map(), // 땅 id → 주인 나라 id
     alliances: [], // [[a, b], ...]
     lastWasAlliance: false,
+    finalShown: false, // 결승전 안내를 이미 보여줬는지
     turn: 0,
     speed: 1,
     paused: false,
@@ -624,6 +625,28 @@
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms / state.speed));
 
+  // 결승전 안내: FINAL DUEL + 남은 두 나라 이름
+  async function showFinalDuel(a, b) {
+    clearFx();
+    setFocus([a.id, b.id]);
+    lookAt(a.id, anchorOf(b.id));
+    lookAt(b.id, anchorOf(a.id));
+    const names = `${a.name} vs ${b.name}`;
+    $("final-a-flag").src = FLAG(a.a2);
+    $("final-a-name").textContent = a.name;
+    $("final-b-flag").src = FLAG(b.a2);
+    $("final-b-name").textContent = b.name;
+    $("final-duel").hidden = false;
+    document.body.classList.add("final-mode");
+    updateHud();
+    addLog(`🏆 결승전 FINAL DUEL: ${flagTag(a)} vs ${flagTag(b)}`);
+    showStage("🏆 FINAL DUEL", `결승전: ${names}`, false);
+    SOUND.sfx.final();
+    // 빠르게 해도 잘 보이게 조금만 짧아져요
+    await Promise.all([zoomToNations([a.id, b.id], 1000), new Promise((r) => setTimeout(r, 3200 / Math.sqrt(state.speed)))]);
+    $("final-duel").hidden = true;
+  }
+
   async function runGame(token) {
     const step = makeStep(token);
     try {
@@ -643,8 +666,14 @@
     clearFx();
     setFocus([]);
 
-    // 1) 이번 차례 나라 뽑기
+    // 0) 나라 2개만 남으면 결승전!
     const alive = aliveNations();
+    if (alive.length === 2 && !state.finalShown) {
+      state.finalShown = true;
+      await step(showFinalDuel(alive[0], alive[1]));
+    }
+
+    // 1) 이번 차례 나라 뽑기
     const segs = nationSegs(alive);
     const ai = await step(spinWheel("이번 차례는?", segs, `${alive.length}개 나라 중 하나`));
     const actor = alive[ai];
@@ -765,7 +794,11 @@
   // ───────────────────────── 화면 정보 ─────────────────────────
   function updateHud() {
     $("hud-turn").textContent = `${state.turn}턴`;
-    $("hud-left").textContent = `남은 나라 ${aliveNations().length}`;
+    const alive = aliveNations();
+    $("hud-left").textContent =
+      state.finalShown && alive.length === 2
+        ? `🏆 FINAL DUEL · ${alive[0].name} vs ${alive[1].name}`
+        : `남은 나라 ${alive.length}`;
   }
 
   function renderInfo() {
@@ -907,6 +940,8 @@
     $("card-log").hidden = true;
     $("hud").hidden = true;
     $("victory").hidden = true;
+    $("final-duel").hidden = true;
+    document.body.classList.remove("final-mode");
     $("btn-pause").textContent = "⏸ 일시정지";
     refreshSetup();
     zoomHome();
@@ -920,6 +955,9 @@
     state.turn = 0;
     state.alliances = [];
     state.lastWasAlliance = false;
+    state.finalShown = false;
+    $("final-duel").hidden = true;
+    document.body.classList.remove("final-mode");
     state.nations.clear();
     state.owner.clear();
     for (const id of state.selected) {

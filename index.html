@@ -54,7 +54,7 @@
           <li>전쟁이면 화살표가 가리키는 나라와 싸워요. 오른쪽 목록에서 <b>나라별 승률</b>을 정할 수 있어요 (기본 50%, 🇰🇷 대한민국 99%).</li>
           <li>승률은 50% 나라와 싸울 때 이길 확률이에요. 같은 승률끼리는 50 : 50, 이길 때마다 4%p씩 올라가요 (최대 +20%p).</li>
           <li>동맹은 연속으로 나오지 않고, 동맹국도 공격할 수 있어요.</li>
-          <li>진 나라 땅에는 이긴 나라 국기가 그려져요. 한 나라만 남으면 끝!</li>
+          <li>진 나라 땅에는 이긴 나라 국기가 그려져요. 나라 2개가 남으면 <b>FINAL DUEL</b>(결승전)! 한 나라만 남으면 끝!</li>
           <li>🔊 효과음과 🎵 배경음은 위쪽 버튼으로 켜고 끌 수 있어요.</li>
         </ul>
       </section>
@@ -98,6 +98,18 @@
       </section>
     </aside>
   </main>
+
+  <div class="final-duel" id="final-duel" hidden aria-live="assertive">
+    <div class="final-card">
+      <div class="final-title">FINAL DUEL</div>
+      <div class="final-sub">🏆 결승전</div>
+      <div class="final-vs">
+        <div class="final-side"><img id="final-a-flag" alt="" /><b id="final-a-name"></b></div>
+        <div class="vs">VS</div>
+        <div class="final-side"><img id="final-b-flag" alt="" /><b id="final-b-name"></b></div>
+      </div>
+    </div>
+  </div>
 
   <div class="overlay" id="victory" hidden>
     <div class="victory-card">
