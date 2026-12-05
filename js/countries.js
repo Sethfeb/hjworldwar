@@ -233,5 +233,19 @@ const TOP10 = [
 // 남극은 나라가 아니라 대륙(지역)으로 흰색으로만 보여요. 게임에는 참여하지 않아요.
 const POLAR = { "010": "남극" };
 
+// 대한민국은 시작할 때 시대를 골라 그 나라 이름과 깃발로 싸울 수 있어요 (땅 모양은 그대로)
+const KOREA_ERAS = [
+  { key: "now", name: "대한민국", a2: "kr", years: "1948~" },
+  { key: "gojoseon", name: "고조선", a2: "kr-gojoseon", years: "~기원전 108" },
+  { key: "goguryeo", name: "고구려", a2: "kr-goguryeo", years: "기원전 37~668" },
+  { key: "baekje", name: "백제", a2: "kr-baekje", years: "기원전 18~660" },
+  { key: "silla", name: "신라", a2: "kr-silla", years: "기원전 57~935" },
+  { key: "gaya", name: "가야", a2: "kr-gaya", years: "42~562" },
+  { key: "balhae", name: "발해", a2: "kr-balhae", years: "698~926" },
+  { key: "goryeo", name: "고려", a2: "kr-goryeo", years: "918~1392" },
+  { key: "joseon", name: "조선", a2: "kr-joseon", years: "1392~1897" },
+  { key: "daehanjeguk", name: "대한제국", a2: "kr-daehanjeguk", years: "1897~1910" },
+];
+
 const KOREA_ID = "410";
 const NORTH_KOREA_ID = "408";

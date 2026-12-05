@@ -24,6 +24,7 @@
   const RATES_KEY = "hjworldwar.rates"; // 브라우저에 승률 저장
   const ALLY_KEY = "hjworldwar.startAlliances"; // 브라우저에 시작 동맹 저장
   const CLAIM_KEY = "hjworldwar.claims"; // 브라우저에 미리 차지한 땅 저장
+  const ERA_KEY = "hjworldwar.koreaEra"; // 브라우저에 대한민국 시대 저장
   const TEAM_KEY = "hjworldwar.teams"; // 브라우저에 팀전 설정 저장
   const MAX_TEAMS = 4;
 
@@ -225,6 +226,35 @@
     renderStartAlliances();
   }
 
+  // ───────────────────────── 대한민국 시대 ─────────────────────────
+  function loadEra() {
+    try {
+      return localStorage.getItem(ERA_KEY) || "now";
+    } catch {
+      return "now";
+    }
+  }
+
+  // 대한민국 땅의 이름과 깃발을 고른 시대로 바꿔요
+  function applyKoreaEra(key) {
+    const era = KOREA_ERAS.find((e) => e.key === key) || KOREA_ERAS[0];
+    const t = territories.get(KOREA_ID);
+    if (!t) return;
+    t.name = era.name;
+    t.a2 = era.a2;
+    $("korea-era").value = era.key;
+    $("era-note").textContent = era.key === "now" ? "" : `${era.name} (${era.years}) 깃발로 싸워요`;
+    try {
+      localStorage.setItem(ERA_KEY, era.key);
+    } catch {
+      /* 저장이 안 돼도 게임은 계속 */
+    }
+  }
+
+  function renderEraBox() {
+    $("era-box").hidden = !state.selected.has(KOREA_ID);
+  }
+
   // ───────────────────────── 미리 차지한 땅 ─────────────────────────
   function loadClaims() {
     try {
@@ -393,6 +423,11 @@
         .on("mouseleave", hideTooltip);
 
       if (t.playable) t.eyes = makeEyes(t);
+      // 남극은 나라는 아니지만 눈은 있어요 (언제나 떠 있어요)
+      if (t.polar) {
+        t.eyes = makeEyes(t);
+        t.eyes.g.classed("gone", false);
+      }
     }
 
     zoom = d3
@@ -1423,6 +1458,7 @@
     $("rate-tools").hidden = n === 0;
     renderStartAlliances();
     renderClaims();
+    renderEraBox();
   }
 
   function onRateInput(e) {
@@ -1614,6 +1650,12 @@
       saveTeams();
       refreshSetup();
     });
+    $("korea-era").innerHTML = KOREA_ERAS.map((e) => `<option value="${e.key}">${e.name} (${e.years})</option>`).join("");
+    applyKoreaEra(loadEra());
+    $("korea-era").onchange = (e) => {
+      applyKoreaEra(e.target.value);
+      refreshSetup();
+    };
     $("btn-claim-add").onclick = addClaim;
     $("claim-list").addEventListener("click", (e) => {
       const btn = e.target.closest(".claim-del");
