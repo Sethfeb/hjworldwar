@@ -7,7 +7,15 @@
   const TAU = Math.PI * 2;
   const ABORT = new Error("aborted");
 
-  const WAR_CHANCE = 0.6; // 전쟁 60 : 동맹 40
+  // 행동 룰렛: 전쟁 45 · 동맹 25 · 식민지 풀어주기 10 · 파워 업 10 · 파워 다운 10
+  const ACTIONS = [
+    { key: "war", label: "전쟁", icon: "⚔️ ", weight: 45, color: "#ff6b4a" },
+    { key: "ally", label: "동맹", icon: "🤝 ", weight: 25, color: "#4d96ff" },
+    { key: "free", label: "풀어주기", icon: "🕊️ ", weight: 10, color: "#2fbf71" },
+    { key: "up", label: "파워+20", icon: "💪 ", weight: 10, color: "#ffb020" },
+    { key: "down", label: "파워-20", icon: "🔻 ", weight: 10, color: "#9b6bff" },
+  ];
+  const POWER_STEP = 0.2; // 파워 업/다운 한 번에 20%p
   const MAX_ALLIANCE_STREAK = 5; // 동맹은 연속 최대 5번
   const DEFAULT_RATE = 50; // 나라별 기본 승률(%)
   const KOREA_RATE = 99; // 대한민국 기본 승률(%)
@@ -847,9 +855,9 @@
   }
 
   // 화살표를 돌려서 가리키는 나라를 정해요
-  function spinArrow(actorId, candidates) {
+  function spinArrow(actorId, candidates, note = "그 나라와 전쟁을 해요") {
     const tok = state.runId;
-    showStage("화살표가 가리키는 나라는?", "그 나라와 전쟁을 해요", false);
+    showStage("화살표가 가리키는 나라는?", note, false);
     const targetId = candidates[Math.floor(Math.random() * candidates.length)];
     const a = anchorOf(actorId);
     const angles = candidates.map((id) => {
@@ -936,10 +944,10 @@
     }));
   }
 
-  // 지금 승률 = 정한 승률 + 이긴 횟수 보너스(1번당 +4%p, 최대 +20%p), 0~100%
+  // 지금 승률 = 정한 승률 + 이긴 횟수 보너스(1번당 +4%p, 최대 +20%p) + 파워 업/다운, 0~100%
   function powerOf(n) {
     const bonus = Math.min(MAX_BONUS, WIN_BONUS * n.wins);
-    return Math.min(1, Math.max(0, n.rate / 100 + bonus));
+    return Math.min(1, Math.max(0, n.rate / 100 + bonus + (n.boost || 0)));
   }
 
   // 두 나라 승률을 맞붙이기: 승률은 "50% 나라와 싸울 때 이길 확률"이에요.
@@ -1061,26 +1069,27 @@
     setFocus([actor.id]);
     await step(zoomToNations([actor.id], 1100));
 
-    // 3) 전쟁 / 동맹
+    // 3) 행동 룰렛: 전쟁 / 동맹 / 식민지 풀어주기 / 파워 업 / 파워 다운
     const forcedWar = state.allianceStreak >= MAX_ALLIANCE_STREAK;
-    const kindSegs = forcedWar
-      ? [{ label: "전쟁", icon: "⚔️ ", weight: 1, color: "#ff6b4a" }]
-      : [
-          { label: "전쟁", icon: "⚔️ ", sub: `${Math.round(WAR_CHANCE * 100)}%`, weight: WAR_CHANCE, color: "#ff6b4a" },
-          { label: "동맹", icon: "🤝 ", sub: `${Math.round((1 - WAR_CHANCE) * 100)}%`, weight: 1 - WAR_CHANCE, color: "#4d96ff" },
-        ];
-    const ki = await step(
-      spinWheel(`${actor.name}: 전쟁? 동맹?`, kindSegs, forcedWar
-          ? `동맹은 연속 ${MAX_ALLIANCE_STREAK}번까지만! → 전쟁!`
-          : state.allianceStreak
-            ? `지금까지 동맹 연속 ${state.allianceStreak}번 (최대 ${MAX_ALLIANCE_STREAK}번)`
-            : "")
-    );
+    const colonies = landsOf(actor.id).filter((tid) => tid !== actor.id);
+    const acts = ACTIONS.filter((x) => !(forcedWar && x.key === "ally") && !(x.key === "free" && !colonies.length));
+    const total = acts.reduce((sum, x) => sum + x.weight, 0);
+    const kindSegs = acts.map((x) => ({ ...x, sub: `${Math.round((x.weight / total) * 100)}%` }));
+    const notes = [];
+    if (forcedWar) notes.push(`동맹은 연속 ${MAX_ALLIANCE_STREAK}번까지만!`);
+    else if (state.allianceStreak) notes.push(`지금까지 동맹 연속 ${state.allianceStreak}번 (최대 ${MAX_ALLIANCE_STREAK}번)`);
+    if (!colonies.length) notes.push("식민지가 없어서 풀어주기는 없어요");
+    const ki = await step(spinWheel(`${actor.name}: 무엇이 나올까?`, kindSegs, notes.join(" · ")));
+    const kind = acts[ki].key;
     await step(wait(600));
 
     const others = alive.filter((n) => n.id !== actor.id);
 
-    if (!forcedWar && ki === 1) {
+    if (kind === "free") return freeColony(step, actor, colonies);
+    if (kind === "up") return powerUp(step, actor);
+    if (kind === "down") return powerDown(step, actor, others, alive);
+
+    if (kind === "ally") {
       // 4-a) 동맹: 룰렛으로 동맹국 뽑기
       const oi = await step(spinWheel(`${actor.name}의 동맹국은?`, nationSegs(others)));
       const ally = others[oi];
@@ -1122,9 +1131,10 @@
     const note =
       Math.abs(p - 0.5) < 0.005
         ? "50 : 50 승부!"
-        : actor.rate !== target.rate
+        : actor.rate !== target.rate || actor.boost || target.boost
           ? `정한 승률 ${actor.rate}% vs ${target.rate}%` +
-            (actor.wins || target.wins ? " (+ 이긴 횟수 보너스)" : "")
+            (actor.wins || target.wins ? " (+ 이긴 횟수 보너스)" : "") +
+            (actor.boost || target.boost ? " (+ 파워 업/다운)" : "")
           : "많이 이긴 나라가 조금 더 유리해요";
     const allyNote = isAllied(actor.id, target.id) ? " (동맹국끼리 전쟁!)" : "";
     const bi = await step(
@@ -1152,6 +1162,77 @@
     updateHud();
     await step(wait(1800));
     lookAt(winner.id, null);
+  }
+
+  // 🕊️ 식민지 풀어주기: 룰렛으로 고른 땅이 독립해서 다시 게임에 참가해요
+  async function freeColony(step, actor, colonies) {
+    state.allianceStreak = 0;
+    const segs = colonies.map((tid, i) => {
+      const t = territories.get(tid);
+      return { id: tid, a2: t.a2, label: t.name, weight: 1, color: WHEEL_COLORS[i % WHEEL_COLORS.length] };
+    });
+    const ci = colonies.length > 1 ? await step(spinWheel(`${actor.name}: 어느 식민지를 풀어줄까?`, segs)) : 0;
+    const tid = colonies[ci];
+    const t = territories.get(tid);
+    let n = state.nations.get(tid);
+    if (n) {
+      n.alive = true;
+      n.boost = 0;
+    } else {
+      // 미리 차지했던 땅은 새 나라로 참가해요
+      n = { id: tid, a2: t.a2, name: t.name, wins: 0, alive: true, rate: rateOf(tid), team: 0, boost: 0 };
+      state.nations.set(tid, n);
+    }
+    state.owner.set(tid, tid);
+    if (aliveNations().length > 2) state.finalShown = false;
+    paint(t);
+    paintEmpires();
+    SOUND.sfx.alliance();
+    setFocus([actor.id, tid]);
+    await step(zoomToNations([actor.id, tid], 1000));
+    t.el.classed("flash", true);
+    setTimeout(() => t.el.classed("flash", false), 1000);
+    addLog(`🕊️ ${flagTag(actor)} 이(가) ${flagTag(n)} 을(를) 풀어줬어요! ${n.name} 독립`);
+    $("stage-note").textContent = `${n.name} 독립! 다시 게임에 참가해요`;
+    renderInfo();
+    updateHud();
+    await step(wait(1600));
+  }
+
+  function boostText(n) {
+    const b = Math.round((n.boost || 0) * 100);
+    return b ? ` (파워 ${b > 0 ? "+" : ""}${b}%p)` : "";
+  }
+
+  // 💪 내 나라 +20% 파워
+  async function powerUp(step, actor) {
+    state.allianceStreak = 0;
+    actor.boost = (actor.boost || 0) + POWER_STEP;
+    SOUND.sfx.pick();
+    addLog(`💪 ${flagTag(actor)} 파워 +20%p! 지금 승률 ${Math.round(powerOf(actor) * 100)}%`);
+    $("stage-note").textContent = `${actor.name} 파워 업! 지금 승률 ${Math.round(powerOf(actor) * 100)}%${boostText(actor)}`;
+    renderInfo();
+    await step(wait(1600));
+  }
+
+  // 🔻 다른 나라 -20% 파워: 화살표가 가리키는 나라가 약해져요
+  async function powerDown(step, actor, others, alive) {
+    state.allianceStreak = 0;
+    await step(zoomToNations(alive.map((n) => n.id), 900));
+    const foes = others.filter((n) => !friendly(actor.id, n.id));
+    const pool = foes.length ? foes : others;
+    const targetId = await step(spinArrow(actor.id, pool.map((n) => n.id), "그 나라 파워가 20% 줄어요"));
+    const target = state.nations.get(targetId);
+    target.boost = (target.boost || 0) - POWER_STEP;
+    SOUND.sfx.war();
+    lookAt(actor.id, anchorOf(target.id));
+    setFocus([actor.id, target.id]);
+    await step(zoomToNations([target.id], 1000));
+    addLog(`🔻 ${flagTag(actor)} 의 화살표! ${flagTag(target)} 파워 -20%p, 지금 승률 ${Math.round(powerOf(target) * 100)}%`);
+    $("stage-note").textContent = `${target.name} 파워 다운! 지금 승률 ${Math.round(powerOf(target) * 100)}%${boostText(target)}`;
+    renderInfo();
+    await step(wait(1600));
+    lookAt(actor.id, null);
   }
 
   function conquer(winner, loser) {
@@ -1195,7 +1276,7 @@
         ({ n, lands }, i) =>
           `<li class="${n.alive ? "" : "out"}"><span class="num">${i + 1}</span>` +
           `<img class="flag-sm" src="${FLAG(n.a2)}" alt=""><span class="name">${n.name}</span>${teamBadge(n.team)}` +
-          `<span class="stat">땅 ${lands} · 승 ${n.wins} · ${Math.round(powerOf(n) * 100)}%</span></li>`
+          `<span class="stat">땅 ${lands} · 승 ${n.wins} · ${n.boost > 0 ? "💪" : n.boost < 0 ? "🔻" : ""}${Math.round(powerOf(n) * 100)}%</span></li>`
       )
       .join("");
     $("alliances").innerHTML = state.alliances.length
@@ -1417,7 +1498,7 @@
     for (const id of state.selected) {
       const t = territories.get(id);
       state.nations.set(id, {
-        id, a2: t.a2, name: t.name, wins: 0, alive: true, rate: rateOf(id),
+        id, a2: t.a2, name: t.name, wins: 0, alive: true, rate: rateOf(id), boost: 0,
         team: state.teamMode ? state.teams.get(id) || 0 : 0,
       });
       state.owner.set(id, id);
