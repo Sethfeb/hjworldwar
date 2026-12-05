@@ -7,7 +7,7 @@
   const TAU = Math.PI * 2;
   const ABORT = new Error("aborted");
 
-  const WAR_CHANCE = 0.9; // 전쟁 90 : 동맹 10
+  const WAR_CHANCE = 0.6; // 전쟁 60 : 동맹 40
   const DEFAULT_RATE = 50; // 나라별 기본 승률(%)
   const KOREA_RATE = 99; // 대한민국 기본 승률(%)
   const WIN_BONUS = 0.04; // 승리 1번당 승률 +4%p
@@ -688,8 +688,8 @@
     const kindSegs = forcedWar
       ? [{ label: "전쟁", icon: "⚔️ ", weight: 1, color: "#ff6b4a" }]
       : [
-          { label: "전쟁", icon: "⚔️ ", sub: "90%", weight: WAR_CHANCE, color: "#ff6b4a" },
-          { label: "동맹", icon: "🤝 ", sub: "10%", weight: 1 - WAR_CHANCE, color: "#4d96ff" },
+          { label: "전쟁", icon: "⚔️ ", sub: `${Math.round(WAR_CHANCE * 100)}%`, weight: WAR_CHANCE, color: "#ff6b4a" },
+          { label: "동맹", icon: "🤝 ", sub: `${Math.round((1 - WAR_CHANCE) * 100)}%`, weight: 1 - WAR_CHANCE, color: "#4d96ff" },
         ];
     const ki = await step(
       spinWheel(`${actor.name}: 전쟁? 동맹?`, kindSegs, forcedWar ? "동맹은 연속으로 나올 수 없어요 → 전쟁!" : "")
