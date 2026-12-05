@@ -234,8 +234,6 @@
   // ───────────────────────── 지도 만들기 ─────────────────────────
   function buildMap() {
     const features = topojson.feature(WORLD, WORLD.objects.countries).features;
-    // 북극은 땅이 아니라 바다 얼음이라 지도 데이터에 없어서, 얼음 모양을 직접 만들어 넣어요
-    features.push(northPoleFeature());
 
     const rect = mapArea.getBoundingClientRect();
     W = Math.max(320, Math.round(rect.width));
@@ -264,7 +262,7 @@
     gFx = gRoot.append("g");
 
     for (const geo of WORLD.objects.countries.geometries) if (geo.id) geomById.set(geo.id, geo);
-    const extraFeatures = new Map(); // 지도 데이터에 없는 땅(북극)
+    const extraFeatures = new Map(); // 지도 데이터에 없는 땅
     for (const f of features) if (!geomById.has(f.id)) extraFeatures.set(f.id, f);
     featureById = extraFeatures;
 
@@ -314,20 +312,6 @@
     svg.call(zoom).on("dblclick.zoom", null);
 
     $("loading").hidden = true;
-  }
-
-  // 북극 얼음: 북위 84도쯤을 한 바퀴 돌고, 땅이 없는 태평양 쪽 북극해는 79도까지 내려와요
-  function northPoleFeature() {
-    const ring = [];
-    for (let lon = 180; lon >= -180; lon -= 4) {
-      const pacific = lon >= 112 || lon <= -138;
-      const edge = lon >= 104 || lon <= -130; // 부드럽게 이어지는 구간
-      let lat = pacific ? 79.6 : edge ? 82 : 84.2;
-      lat += Math.sin(lon * 0.35) * 0.35;
-      ring.push([lon, lat]);
-    }
-    ring[ring.length - 1] = ring[0];
-    return { type: "Feature", id: NORTH_POLE_ID, properties: { name: "North Pole" }, geometry: { type: "Polygon", coordinates: [ring] } };
   }
 
   // 화면 위아래 밖으로 나간 부분은 빼고 생각해요 (국기 위치·확대용)
