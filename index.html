@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HJ 월드워</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">🌍 HJ 월드워</div>
+    <div class="hud" id="hud" hidden>
+      <span class="chip" id="hud-turn">1턴</span>
+      <span class="chip" id="hud-left">남은 나라 0</span>
+      <label class="chip speed">
+        속도
+        <select id="speed-game">
+          <option value="1">보통</option>
+          <option value="2">빠르게</option>
+          <option value="4">아주 빠르게</option>
+        </select>
+      </label>
+      <button class="btn small" id="btn-pause">⏸ 일시정지</button>
+      <button class="btn small danger" id="btn-exit">🚪 나가기</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- 왼쪽: 설정 / 룰렛 -->
+    <aside class="side left">
+      <section class="card" id="setup">
+        <h2>대륙을 고르세요</h2>
+        <div class="continents" id="continent-buttons"></div>
+        <p class="hint">지도에서 나라를 눌러 하나씩 넣거나 뺄 수도 있어요.</p>
+        <div class="selected-row">
+          <span id="selected-count">0개 나라 선택</span>
+          <button class="btn small ghost" id="btn-clear">모두 빼기</button>
+        </div>
+        <label class="field">
+          속도
+          <select id="speed-setup">
+            <option value="1">보통</option>
+            <option value="2">빠르게</option>
+            <option value="4">아주 빠르게</option>
+          </select>
+        </label>
+        <button class="btn primary big" id="btn-start" disabled>⚔️ 시작!</button>
+        <ul class="rules">
+          <li>룰렛으로 나라를 뽑고 <b>전쟁 90 : 동맹 10</b> 룰렛을 돌려요.</li>
+          <li>전쟁이면 화살표가 가리키는 나라와 싸워요. 기본은 50 : 50이고, 이길수록 승률이 조금씩 올라가요.</li>
+          <li>🇰🇷 대한민국은 언제나 <b>80%</b> 확률로 이겨요.</li>
+          <li>동맹은 연속으로 나오지 않고, 동맹국도 공격할 수 있어요.</li>
+          <li>진 나라 땅에는 이긴 나라 국기가 그려져요. 한 나라만 남으면 끝!</li>
+        </ul>
+      </section>
+
+      <section class="card" id="stage" hidden>
+        <div class="stage-title" id="stage-title">이번 차례는?</div>
+        <div class="wheel-wrap">
+          <div class="pointer"></div>
+          <canvas id="wheel" width="300" height="300"></canvas>
+        </div>
+        <div class="ticker" id="ticker">&nbsp;</div>
+        <div class="stage-note" id="stage-note"></div>
+      </section>
+    </aside>
+
+    <!-- 가운데: 지도 -->
+    <section class="map-area">
+      <svg id="map" role="img" aria-label="세계지도"></svg>
+      <div class="tooltip" id="tooltip" hidden></div>
+      <div class="loading" id="loading">지도를 불러오는 중…</div>
+    </section>
+
+    <!-- 오른쪽: 순위 / 기록 -->
+    <aside class="side right" id="info">
+      <section class="card">
+        <h3 id="rank-title">순위</h3>
+        <ol class="ranking" id="ranking"></ol>
+      </section>
+      <section class="card" id="card-alliances">
+        <h3>동맹</h3>
+        <ul class="alliances" id="alliances"><li class="muted">아직 없어요</li></ul>
+      </section>
+      <section class="card grow" id="card-log">
+        <h3>기록</h3>
+        <ol class="log" id="log"></ol>
+      </section>
+    </aside>
+  </main>
+
+  <div class="overlay" id="victory" hidden>
+    <div class="victory-card">
+      <div class="trophy">🏆</div>
+      <img id="victory-flag" alt="" />
+      <h2 id="victory-title"></h2>
+      <p id="victory-sub"></p>
+      <div class="victory-buttons">
+        <button class="btn primary" id="btn-again">🔁 같은 나라로 다시</button>
+        <button class="btn ghost" id="btn-home">🏠 처음으로</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/d3.min.js"></script>
+  <script src="vendor/topojson-client.min.js"></script>
+  <script src="data/world.js"></script>
+  <script src="js/countries.js"></script>
+  <script src="js/flag-aspects.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

@@ -1,0 +1,920 @@
+(() => {
+  "use strict";
+
+  // ───────────────────────── 기본 설정 ─────────────────────────
+  const $ = (id) => document.getElementById(id);
+  const FLAG = (a2) => `flags/${a2}.png`;
+  const TAU = Math.PI * 2;
+  const ABORT = new Error("aborted");
+
+  const WAR_CHANCE = 0.9; // 전쟁 90 : 동맹 10
+  const KOREA_WIN = 0.8; // 대한민국 승률
+  const WIN_BONUS = 0.04; // 승리 1번당 승률 +4%p
+  const MIN_P = 0.3;
+  const MAX_P = 0.7;
+
+  const MAX_STRETCH = 3; // 국기를 나라 모양에 맞춰 늘릴 수 있는 최대 배율
+
+  const WHEEL_COLORS = [
+    "#ff6b4a", "#ffb547", "#ffd93d", "#6bcB77", "#4d96ff", "#9b72cf",
+    "#ff8fab", "#43c6ac", "#f9844a", "#7fb800", "#00a6ed", "#c77dff",
+  ];
+
+  const svg = d3.select("#map");
+  const mapArea = document.querySelector(".map-area");
+  const tooltip = $("tooltip");
+
+  let W = 960;
+  let H = 600;
+  let path;
+  let zoom;
+  let currentK = 1;
+  let gRoot, gLand, gEyes, gFx, defs;
+
+  // 지도 조각 하나하나 (id → 정보)
+  const territories = new Map();
+
+  const state = {
+    phase: "setup", // setup | game | over
+    selected: new Set(), // 참여하는 나라 id
+    nations: new Map(), // id → { id, a2, name, wins, alive }
+    owner: new Map(), // 땅 id → 주인 나라 id
+    alliances: [], // [[a, b], ...]
+    lastWasAlliance: false,
+    turn: 0,
+    speed: 1,
+    paused: false,
+    runId: 0,
+    resumers: [],
+  };
+
+  // ───────────────────────── 지도 만들기 ─────────────────────────
+  function buildMap() {
+    const features = topojson
+      .feature(WORLD, WORLD.objects.countries)
+      .features.filter((f) => f.id !== "010"); // 남극 제외
+
+    const rect = mapArea.getBoundingClientRect();
+    W = Math.max(320, Math.round(rect.width));
+    H = Math.max(240, Math.round(rect.height));
+    svg.attr("viewBox", `0 0 ${W} ${H}`);
+
+    const projection = d3
+      .geoMercator()
+      .fitExtent([[10, 10], [W - 10, H - 10]], { type: "FeatureCollection", features });
+    path = d3.geoPath(projection);
+
+    defs = svg.append("defs");
+    gRoot = svg.append("g");
+    gLand = gRoot.append("g");
+    gEyes = gRoot.append("g");
+    gFx = gRoot.append("g");
+
+    for (const f of features) {
+      const info = f.id && COUNTRIES[f.id];
+      const main = largestPart(f);
+      const b = path.bounds(main);
+      const t = {
+        id: f.id || `x-${f.properties.name}`,
+        feature: f,
+        playable: Boolean(info),
+        a2: info ? info[0] : null,
+        name: info ? info[1] : f.properties.name,
+        cont: info ? info[2] : null,
+        bounds: b,
+        anchor: path.centroid(main),
+        size: Math.sqrt(Math.abs(path.area(main))),
+      };
+      territories.set(t.id, t);
+
+      if (t.playable) {
+        // 나라 모양 안에 국기를 그리는 무늬
+        const w = Math.max(1, b[1][0] - b[0][0]);
+        const h = Math.max(1, b[1][1] - b[0][1]);
+        const pat = defs
+          .append("pattern")
+          .attr("id", `pat-${t.id}`)
+          .attr("patternUnits", "userSpaceOnUse")
+          .attr("x", b[0][0])
+          .attr("y", b[0][1])
+          .attr("width", w)
+          .attr("height", h);
+        t.flagImage = pat.append("image").attr("preserveAspectRatio", "none");
+        setFlag(t, t.a2);
+      }
+
+      t.el = gLand
+        .append("path")
+        .attr("class", "land idle")
+        .attr("d", path(f))
+        .classed("pickable", t.playable)
+        .on("click", () => onLandClick(t))
+        .on("mousemove", (e) => showTooltip(e, t))
+        .on("mouseleave", hideTooltip);
+
+      if (t.playable) t.eyes = makeEyes(t);
+    }
+
+    zoom = d3
+      .zoom()
+      .scaleExtent([1, 40])
+      .translateExtent([[0, 0], [W, H]])
+      .on("zoom", (e) => {
+        gRoot.attr("transform", e.transform);
+        currentK = e.transform.k;
+        updateArrowTransform();
+      });
+    svg.call(zoom).on("dblclick.zoom", null);
+
+    $("loading").hidden = true;
+  }
+
+  function largestPart(f) {
+    if (f.geometry.type !== "MultiPolygon") return f;
+    let best = null;
+    let bestArea = -1;
+    for (const coords of f.geometry.coordinates) {
+      const part = { type: "Feature", geometry: { type: "Polygon", coordinates: coords } };
+      const a = Math.abs(path.area(part));
+      if (a > bestArea) {
+        bestArea = a;
+        best = part;
+      }
+    }
+    return best;
+  }
+
+  // 나라 모양에 국기 그리기.
+  // 국기를 나라 모양 비율에 맞춰 최대 MAX_STRETCH배까지 늘리고, 그래도 남는 부분만 잘라요.
+  // (그냥 꽉 채우면 러시아처럼 길쭉한 나라는 국기 위아래가 잘려서 가운데 줄만 보여요)
+  function setFlag(t, a2) {
+    const [[x0, y0], [x1, y1]] = t.bounds;
+    const w = Math.max(1, x1 - x0);
+    const h = Math.max(1, y1 - y0);
+    const fa = FLAG_ASPECT[a2] || 1.5;
+    const ia = Math.min(fa * MAX_STRETCH, Math.max(fa / MAX_STRETCH, w / h));
+    let iw = w;
+    let ih = w / ia;
+    if (ih < h) {
+      ih = h;
+      iw = h * ia;
+    }
+    t.flagImage
+      .attr("x", (w - iw) / 2)
+      .attr("y", (h - ih) / 2)
+      .attr("width", iw)
+      .attr("height", ih)
+      .attr("href", FLAG(a2));
+  }
+
+  // 귀여운 눈 (참여하는 나라에만 보여요)
+  function makeEyes(t) {
+    const r = Math.min(9, Math.max(1.3, t.size * 0.09));
+    const g = gEyes
+      .append("g")
+      .attr("class", "eyes gone")
+      .attr("transform", `translate(${t.anchor[0]},${t.anchor[1]})`);
+    const pupils = [];
+    for (const side of [-1, 1]) {
+      const cx = side * r * 1.15;
+      g.append("circle").attr("class", "white").attr("cx", cx).attr("cy", 0).attr("r", r);
+      pupils.push(
+        g.append("circle").attr("class", "pupil").attr("cx", cx).attr("cy", 0).attr("r", r * 0.5).datum(cx)
+      );
+    }
+    return { g, pupils, r };
+  }
+
+  function lookAt(tid, point) {
+    const t = territories.get(tid);
+    if (!t || !t.eyes) return;
+    const { pupils, r } = t.eyes;
+    let dx = 0;
+    let dy = 0;
+    if (point) {
+      const a = Math.atan2(point[1] - t.anchor[1], point[0] - t.anchor[0]);
+      dx = Math.cos(a) * r * 0.4;
+      dy = Math.sin(a) * r * 0.4;
+    }
+    for (const p of pupils) p.attr("cx", p.datum() + dx).attr("cy", dy);
+  }
+
+  // ───────────────────────── 지도 칠하기 ─────────────────────────
+  function paint(t) {
+    if (!t.playable) return;
+    const ownerId = state.owner.get(t.id);
+    const playing = Boolean(ownerId);
+    t.el.classed("idle", !playing).classed("playing", playing);
+    if (playing) {
+      setFlag(t, state.nations.get(ownerId)?.a2 || territories.get(ownerId).a2);
+      t.el.attr("fill", `url(#pat-${t.id})`);
+    } else {
+      t.el.attr("fill", null);
+    }
+    // 눈은 살아 있는 나라의 원래 땅에만
+    const nation = state.nations.get(t.id);
+    const showEyes = state.phase === "setup" ? state.selected.has(t.id) : Boolean(nation && nation.alive);
+    t.eyes.g.classed("gone", !showEyes);
+  }
+
+  function paintAll() {
+    for (const t of territories.values()) paint(t);
+  }
+
+  // ───────────────────────── 화면 이동 ─────────────────────────
+  function boundsOf(tids) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const id of tids) {
+      const b = territories.get(id).bounds;
+      x0 = Math.min(x0, b[0][0]);
+      y0 = Math.min(y0, b[0][1]);
+      x1 = Math.max(x1, b[1][0]);
+      y1 = Math.max(y1, b[1][1]);
+    }
+    return [[x0, y0], [x1, y1]];
+  }
+
+  function landsOf(nid) {
+    const out = [];
+    for (const [tid, owner] of state.owner) if (owner === nid) out.push(tid);
+    return out;
+  }
+
+  function zoomToBounds(b, ms = 1000) {
+    const [[x0, y0], [x1, y1]] = b;
+    const k = Math.max(1, Math.min(12, 0.75 / Math.max((x1 - x0) / W, (y1 - y0) / H)));
+    const t = d3.zoomIdentity
+      .translate(W / 2, H / 2)
+      .scale(k)
+      .translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
+    return svg
+      .transition()
+      .duration(ms / state.speed)
+      .call(zoom.transform, t)
+      .end()
+      .catch(() => {});
+  }
+
+  function zoomToNations(nids, ms) {
+    const lands = nids.flatMap(landsOf);
+    return zoomToBounds(boundsOf(lands.length ? lands : [...state.selected]), ms);
+  }
+
+  function zoomHome(ms = 800) {
+    return svg
+      .transition()
+      .duration(ms)
+      .call(zoom.transform, d3.zoomIdentity)
+      .end()
+      .catch(() => {});
+  }
+
+  function setFocus(nids) {
+    const set = new Set(nids);
+    for (const t of territories.values()) {
+      t.el.classed("focus", set.has(state.owner.get(t.id)));
+    }
+  }
+
+  // ───────────────────────── 룰렛 ─────────────────────────
+  const canvas = $("wheel");
+  const ctx = canvas.getContext("2d");
+  const wheel = { rot: 0, segs: [], cum: [0] };
+  const flagCache = new Map();
+
+  function flagImg(a2) {
+    if (!flagCache.has(a2)) {
+      const img = new Image();
+      img.onload = () => drawWheel();
+      img.src = FLAG(a2);
+      flagCache.set(a2, img);
+    }
+    return flagCache.get(a2);
+  }
+
+  function setupCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = 300 * dpr;
+    canvas.height = 300 * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function setSegments(segs) {
+    wheel.segs = segs;
+    const total = segs.reduce((s, x) => s + x.weight, 0);
+    wheel.cum = [0];
+    for (const s of segs) wheel.cum.push(wheel.cum[wheel.cum.length - 1] + (s.weight / total) * TAU);
+    wheel.rot = ((wheel.rot % TAU) + TAU) % TAU;
+    drawWheel();
+  }
+
+  function drawWheel() {
+    const segs = wheel.segs;
+    const n = segs.length;
+    const R = 146;
+    ctx.clearRect(0, 0, 300, 300);
+    if (!n) return;
+    ctx.save();
+    ctx.translate(150, 150);
+    ctx.rotate(wheel.rot - Math.PI / 2);
+    for (let i = 0; i < n; i++) {
+      const a0 = wheel.cum[i];
+      const a1 = wheel.cum[i + 1];
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, R, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = segs[i].color;
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = n > 60 ? 0.5 : 2;
+      ctx.stroke();
+    }
+    // 글씨와 국기
+    for (let i = 0; i < n; i++) {
+      const s = segs[i];
+      const mid = (wheel.cum[i] + wheel.cum[i + 1]) / 2;
+      ctx.save();
+      ctx.rotate(mid);
+      ctx.fillStyle = "#1f2a44";
+      if (n <= 4) {
+        // 칸이 적을 때는 국기와 이름을 항상 똑바로 세워서 그려요
+        ctx.translate(R * 0.55, 0);
+        ctx.rotate(-(mid + wheel.rot - Math.PI / 2));
+        if (s.a2) {
+          const img = flagImg(s.a2);
+          if (img.complete && img.naturalWidth) {
+            ctx.drawImage(img, -27, -38, 54, 36);
+            ctx.strokeStyle = "rgba(0,0,0,0.2)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(-27, -38, 54, 36);
+          }
+        }
+        ctx.font = "800 16px 'Apple SD Gothic Neo', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(s.label, 0, s.a2 ? 16 : 6);
+        if (s.sub) {
+          ctx.font = "700 13px 'Apple SD Gothic Neo', sans-serif";
+          ctx.fillText(s.sub, 0, s.a2 ? 34 : 24);
+        }
+      } else if (n <= 36) {
+        ctx.textAlign = "right";
+        ctx.font = `700 ${n <= 16 ? 13 : 10}px 'Apple SD Gothic Neo', sans-serif`;
+        ctx.fillText(s.label, R - 8, 4);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+    // 가운데 동그라미
+    ctx.beginPath();
+    ctx.arc(150, 150, 20, 0, TAU);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+    ctx.strokeStyle = "#1f2a44";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  function segmentAtPointer() {
+    const u = (((-wheel.rot) % TAU) + TAU) % TAU;
+    for (let i = 0; i < wheel.segs.length; i++) {
+      if (u >= wheel.cum[i] && u < wheel.cum[i + 1]) return i;
+    }
+    return wheel.segs.length - 1;
+  }
+
+  function pickWeighted(segs) {
+    const total = segs.reduce((s, x) => s + x.weight, 0);
+    let r = Math.random() * total;
+    for (let i = 0; i < segs.length; i++) {
+      r -= segs[i].weight;
+      if (r < 0) return i;
+    }
+    return segs.length - 1;
+  }
+
+  function setTicker(seg, done = false) {
+    const el = $("ticker");
+    el.classList.toggle("done", done);
+    el.innerHTML = seg
+      ? `${seg.a2 ? `<img src="${FLAG(seg.a2)}" alt="">` : ""}<span>${seg.icon || ""}${seg.label}</span>`
+      : "&nbsp;";
+  }
+
+  function showStage(title, note = "", withWheel = true) {
+    $("stage").hidden = false;
+    $("stage-title").textContent = title;
+    $("stage-note").textContent = note;
+    document.querySelector(".wheel-wrap").hidden = !withWheel;
+    setTicker(null);
+  }
+
+  // 룰렛을 돌려서 뽑힌 칸의 번호를 돌려줘요
+  function spinWheel(title, segs, note = "") {
+    const tok = state.runId;
+    showStage(title, note, true);
+    setSegments(segs);
+    const idx = pickWeighted(segs);
+    const a0 = wheel.cum[idx];
+    const a1 = wheel.cum[idx + 1];
+    const u = a0 + (a1 - a0) * (0.15 + Math.random() * 0.7);
+    const start = wheel.rot;
+    const spins = 4 + Math.floor(Math.random() * 2);
+    let target = -u;
+    target += Math.ceil((start + spins * TAU - target) / TAU) * TAU;
+    const dur = 3200 / state.speed;
+    const t0 = performance.now();
+    let last = -1;
+
+    return new Promise((resolve) => {
+      function frame(now) {
+        if (tok !== state.runId) return resolve(idx);
+        const p = Math.min(1, (now - t0) / dur);
+        wheel.rot = start + (target - start) * d3.easeCubicOut(p);
+        drawWheel();
+        const cur = segmentAtPointer();
+        if (cur !== last) {
+          last = cur;
+          setTicker(segs[cur]);
+        }
+        if (p < 1) requestAnimationFrame(frame);
+        else {
+          setTicker(segs[idx], true);
+          resolve(idx);
+        }
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
+  // ───────────────────────── 화살표 ─────────────────────────
+  let arrow = null; // { g, inner, deg }
+
+  function updateArrowTransform() {
+    if (arrow) arrow.inner.attr("transform", `scale(${1 / currentK}) rotate(${arrow.deg})`);
+  }
+
+  function anchorOf(nid) {
+    return territories.get(nid).anchor;
+  }
+
+  // 화살표를 돌려서 가리키는 나라를 정해요
+  function spinArrow(actorId, candidates) {
+    const tok = state.runId;
+    showStage("화살표가 가리키는 나라는?", "그 나라와 전쟁을 해요", false);
+    const targetId = candidates[Math.floor(Math.random() * candidates.length)];
+    const a = anchorOf(actorId);
+    const angles = candidates.map((id) => {
+      const b = anchorOf(id);
+      return { id, deg: (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI };
+    });
+    const finalDeg = angles.find((x) => x.id === targetId).deg;
+    const spins = 3 + Math.floor(Math.random() * 2);
+    const endDeg = finalDeg + 360 * spins;
+
+    const g = gFx.append("g").attr("transform", `translate(${a[0]},${a[1]})`);
+    const inner = g.append("g");
+    inner.append("path").attr("class", "arrow-shape").attr("d", "M0,-7 L72,-7 L72,-18 L104,0 L72,18 L72,7 L0,7 Z");
+    inner.append("circle").attr("r", 10).attr("fill", "#1f2a44").attr("stroke", "#fff").attr("stroke-width", 2);
+    arrow = { g, inner, deg: 0 };
+    updateArrowTransform();
+
+    const dur = 3000 / state.speed;
+    const t0 = performance.now();
+    let lastId = null;
+
+    return new Promise((resolve) => {
+      function frame(now) {
+        if (tok !== state.runId) return resolve(targetId);
+        const p = Math.min(1, (now - t0) / dur);
+        arrow.deg = endDeg * d3.easeCubicOut(p);
+        updateArrowTransform();
+        // 지금 가리키는 나라를 아래에 보여줘요
+        const d = ((arrow.deg % 360) + 360) % 360;
+        let best = angles[0];
+        let bestDiff = Infinity;
+        for (const x of angles) {
+          const diff = Math.abs(((x.deg - d + 540) % 360) - 180);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            best = x;
+          }
+        }
+        const showId = p >= 1 ? targetId : best.id;
+        if (showId !== lastId) {
+          lastId = showId;
+          const n = state.nations.get(showId);
+          setTicker({ a2: n.a2, label: n.name });
+        }
+        if (p < 1) requestAnimationFrame(frame);
+        else {
+          const n = state.nations.get(targetId);
+          setTicker({ a2: n.a2, label: n.name }, true);
+          resolve(targetId);
+        }
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
+  function drawLine(aId, bId, cls) {
+    const a = anchorOf(aId);
+    const b = anchorOf(bId);
+    gFx.insert("line", ":first-child")
+      .attr("class", cls)
+      .attr("x1", a[0]).attr("y1", a[1])
+      .attr("x2", b[0]).attr("y2", b[1]);
+  }
+
+  function clearFx() {
+    gFx.selectAll("*").remove();
+    arrow = null;
+  }
+
+  // ───────────────────────── 게임 진행 ─────────────────────────
+  function aliveNations() {
+    return [...state.nations.values()].filter((n) => n.alive);
+  }
+
+  function nationSegs(list) {
+    return list.map((n, i) => ({
+      id: n.id,
+      a2: n.a2,
+      label: n.name,
+      weight: 1,
+      color: WHEEL_COLORS[i % WHEEL_COLORS.length],
+    }));
+  }
+
+  function winChance(a, b) {
+    if (a.id === KOREA_ID) return KOREA_WIN;
+    if (b.id === KOREA_ID) return 1 - KOREA_WIN;
+    const p = 0.5 + WIN_BONUS * (a.wins - b.wins);
+    return Math.min(MAX_P, Math.max(MIN_P, p));
+  }
+
+  function flagTag(n) {
+    return `<img class="flag-sm" src="${FLAG(n.a2)}" alt=""> <b>${n.name}</b>`;
+  }
+
+  function isAllied(a, b) {
+    return state.alliances.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+  }
+
+  // 한 단계가 끝날 때마다: 일시정지면 기다리고, 나갔으면 멈춰요
+  function makeStep(token) {
+    return async (promise) => {
+      const result = await promise;
+      while (state.paused && token === state.runId) {
+        await new Promise((r) => state.resumers.push(r));
+      }
+      if (token !== state.runId) throw ABORT;
+      return result;
+    };
+  }
+
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms / state.speed));
+
+  async function runGame(token) {
+    const step = makeStep(token);
+    try {
+      await step(zoomToNations(aliveNations().map((n) => n.id), 900));
+      while (aliveNations().length > 1) {
+        await playTurn(step);
+      }
+      showVictory(aliveNations()[0]);
+    } catch (err) {
+      if (err !== ABORT) throw err;
+    }
+  }
+
+  async function playTurn(step) {
+    state.turn++;
+    updateHud();
+    clearFx();
+    setFocus([]);
+
+    // 1) 이번 차례 나라 뽑기
+    const alive = aliveNations();
+    const segs = nationSegs(alive);
+    const ai = await step(spinWheel("이번 차례는?", segs, `${alive.length}개 나라 중 하나`));
+    const actor = alive[ai];
+    await step(wait(600));
+
+    // 2) 그 나라로 확대
+    setFocus([actor.id]);
+    await step(zoomToNations([actor.id], 1100));
+
+    // 3) 전쟁 / 동맹
+    const forcedWar = state.lastWasAlliance;
+    const kindSegs = forcedWar
+      ? [{ label: "전쟁", icon: "⚔️ ", weight: 1, color: "#ff6b4a" }]
+      : [
+          { label: "전쟁", icon: "⚔️ ", sub: "90%", weight: WAR_CHANCE, color: "#ff6b4a" },
+          { label: "동맹", icon: "🤝 ", sub: "10%", weight: 1 - WAR_CHANCE, color: "#4d96ff" },
+        ];
+    const ki = await step(
+      spinWheel(`${actor.name}: 전쟁? 동맹?`, kindSegs, forcedWar ? "동맹은 연속으로 나올 수 없어요 → 전쟁!" : "")
+    );
+    await step(wait(600));
+
+    const others = alive.filter((n) => n.id !== actor.id);
+
+    if (!forcedWar && ki === 1) {
+      // 4-a) 동맹: 룰렛으로 동맹국 뽑기
+      const oi = await step(spinWheel(`${actor.name}의 동맹국은?`, nationSegs(others)));
+      const ally = others[oi];
+      state.lastWasAlliance = true;
+      if (!isAllied(actor.id, ally.id)) state.alliances.push([actor.id, ally.id]);
+      drawLine(actor.id, ally.id, "ally-line");
+      setFocus([actor.id, ally.id]);
+      lookAt(actor.id, anchorOf(ally.id));
+      lookAt(ally.id, anchorOf(actor.id));
+      await step(zoomToNations([actor.id, ally.id], 1000));
+      addLog(`🤝 ${flagTag(actor)} 와(과) ${flagTag(ally)} 동맹!`);
+      $("stage-note").textContent = "동맹을 맺었어요!";
+      renderInfo();
+      await step(wait(1400));
+      lookAt(actor.id, null);
+      lookAt(ally.id, null);
+      return;
+    }
+
+    // 4-b) 전쟁: 화살표로 상대 정하기
+    state.lastWasAlliance = false;
+    await step(zoomToNations(alive.map((n) => n.id), 900));
+    const targetId = await step(spinArrow(actor.id, others.map((n) => n.id)));
+    const target = state.nations.get(targetId);
+    drawLine(actor.id, target.id, "battle-line");
+    lookAt(actor.id, anchorOf(target.id));
+    lookAt(target.id, anchorOf(actor.id));
+    setFocus([actor.id, target.id]);
+    await step(wait(500));
+    await step(zoomToNations([actor.id, target.id], 1000));
+
+    // 5) 승부 룰렛
+    const p = winChance(actor, target);
+    const pct = (x) => `${Math.round(x * 100)}%`;
+    const note =
+      actor.id === KOREA_ID || target.id === KOREA_ID
+        ? "🇰🇷 대한민국은 80% 확률로 이겨요!"
+        : actor.wins !== target.wins
+          ? "많이 이긴 나라가 조금 더 유리해요"
+          : "50 : 50 승부!";
+    const allyNote = isAllied(actor.id, target.id) ? " (동맹국끼리 전쟁!)" : "";
+    const bi = await step(
+      spinWheel(
+        "승부!",
+        [
+          { a2: actor.a2, label: actor.name, sub: pct(p), weight: p, color: "#ff8a6b" },
+          { a2: target.a2, label: target.name, sub: pct(1 - p), weight: 1 - p, color: "#6fa8ff" },
+        ],
+        note + allyNote
+      )
+    );
+    const winner = bi === 0 ? actor : target;
+    const loser = bi === 0 ? target : actor;
+    await step(wait(500));
+
+    // 6) 진 나라 땅을 이긴 나라 국기로
+    conquer(winner, loser);
+    $("stage-note").textContent = `${winner.name} 승리! ${loser.name}의 땅이 ${winner.name} 땅이 됐어요`;
+    addLog(
+      `⚔️ ${flagTag(actor)} → ${flagTag(target)}${allyNote}<br>🏳️ ${flagTag(winner)} 승리, ${flagTag(loser)} 탈락`
+    );
+    renderInfo();
+    updateHud();
+    await step(wait(1800));
+    lookAt(winner.id, null);
+  }
+
+  function conquer(winner, loser) {
+    const lost = landsOf(loser.id);
+    for (const tid of lost) state.owner.set(tid, winner.id);
+    loser.alive = false;
+    winner.wins++;
+    state.alliances = state.alliances.filter(([a, b]) => a !== loser.id && b !== loser.id);
+    for (const tid of lost) {
+      const t = territories.get(tid);
+      t.el.classed("flash", false);
+      void t.el.node().getBoundingClientRect();
+      t.el.classed("flash", true);
+    }
+    setTimeout(() => {
+      for (const tid of lost) paint(territories.get(tid));
+    }, 300);
+    setTimeout(() => {
+      for (const tid of lost) territories.get(tid).el.classed("flash", false);
+    }, 1300);
+    paint(territories.get(loser.id));
+  }
+
+  // ───────────────────────── 화면 정보 ─────────────────────────
+  function updateHud() {
+    $("hud-turn").textContent = `${state.turn}턴`;
+    $("hud-left").textContent = `남은 나라 ${aliveNations().length}`;
+  }
+
+  function renderInfo() {
+    const list = [...state.nations.values()]
+      .map((n) => ({ n, lands: landsOf(n.id).length }))
+      .sort((a, b) => b.n.alive - a.n.alive || b.lands - a.lands || b.n.wins - a.n.wins);
+    $("ranking").innerHTML = list
+      .map(
+        ({ n, lands }, i) =>
+          `<li class="${n.alive ? "" : "out"}"><span class="num">${i + 1}</span>` +
+          `<img class="flag-sm" src="${FLAG(n.a2)}" alt=""><span class="name">${n.name}</span>` +
+          `<span class="stat">땅 ${lands} · 승 ${n.wins}</span></li>`
+      )
+      .join("");
+    $("alliances").innerHTML = state.alliances.length
+      ? state.alliances
+          .map(([a, b]) => `<li>${flagTag(state.nations.get(a))} 🤝 ${flagTag(state.nations.get(b))}</li>`)
+          .join("")
+      : `<li class="muted">아직 없어요</li>`;
+  }
+
+  function addLog(html) {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="t">${state.turn}턴</span><span>${html}</span>`;
+    $("log").prepend(li);
+  }
+
+  function showVictory(n) {
+    state.phase = "over";
+    clearFx();
+    setFocus([]);
+    $("victory-flag").src = FLAG(n.a2);
+    $("victory-title").textContent = `${n.name} 세계 통일!`;
+    $("victory-sub").textContent = `${state.turn}턴 만에 ${state.nations.size}개 나라를 하나로 만들었어요 (승리 ${n.wins}번)`;
+    $("victory").hidden = false;
+    zoomToNations([n.id], 1200);
+  }
+
+  // ───────────────────────── 설정 화면 ─────────────────────────
+  function renderContinentButtons() {
+    const box = $("continent-buttons");
+    box.innerHTML = "";
+    const playable = [...territories.values()].filter((t) => t.playable);
+    const groups = Object.keys(CONTINENTS).map((code) => ({
+      code,
+      label: CONTINENTS[code],
+      ids: playable.filter((t) => t.cont === code).map((t) => t.id),
+    }));
+    groups.push({ code: "ALL", label: "🌏 전 세계", ids: playable.map((t) => t.id) });
+
+    for (const g of groups) {
+      const btn = document.createElement("button");
+      btn.className = "continent-btn" + (g.code === "ALL" ? " all" : "");
+      const on = g.ids.filter((id) => state.selected.has(id)).length;
+      btn.classList.toggle("on", on === g.ids.length);
+      btn.classList.toggle("partial", on > 0 && on < g.ids.length);
+      btn.innerHTML = `${g.label}<small>${on ? `${on} / ` : ""}${g.ids.length}개 나라</small>`;
+      btn.onclick = () => {
+        const all = g.ids.every((id) => state.selected.has(id));
+        for (const id of g.ids) all ? state.selected.delete(id) : state.selected.add(id);
+        refreshSetup();
+      };
+      box.appendChild(btn);
+    }
+  }
+
+  function refreshSetup() {
+    state.owner.clear();
+    for (const id of state.selected) state.owner.set(id, id);
+    paintAll();
+    renderContinentButtons();
+    const n = state.selected.size;
+    $("selected-count").textContent = `${n}개 나라 선택`;
+    $("btn-start").disabled = n < 2;
+    $("btn-start").textContent = n < 2 ? "나라를 2개 이상 골라요" : `⚔️ ${n}개 나라로 시작!`;
+    $("rank-title").textContent = `참여하는 나라 (${n})`;
+    $("ranking").innerHTML = n
+      ? [...state.selected]
+          .map((id) => territories.get(id))
+          .sort((a, b) => a.name.localeCompare(b.name, "ko"))
+          .map((t) => `<li><img class="flag-sm" src="${FLAG(t.a2)}" alt=""><span class="name">${t.name}</span></li>`)
+          .join("")
+      : `<li class="muted">대륙을 고르거나 지도를 눌러요</li>`;
+  }
+
+  function onLandClick(t) {
+    if (state.phase !== "setup" || !t.playable) return;
+    state.selected.has(t.id) ? state.selected.delete(t.id) : state.selected.add(t.id);
+    refreshSetup();
+  }
+
+  function showTooltip(e, t) {
+    const rect = mapArea.getBoundingClientRect();
+    let text = t.name;
+    if (!t.playable) text += " (참여 안 함)";
+    else if (state.phase !== "setup") {
+      const owner = state.owner.get(t.id);
+      if (!owner) text += " (참여 안 함)";
+      else if (owner !== t.id) text += ` → ${state.nations.get(owner).name} 땅`;
+    } else if (!state.selected.has(t.id)) text += " (누르면 참여)";
+    tooltip.textContent = text;
+    tooltip.style.left = `${e.clientX - rect.left}px`;
+    tooltip.style.top = `${e.clientY - rect.top}px`;
+    tooltip.hidden = false;
+  }
+
+  function hideTooltip() {
+    tooltip.hidden = true;
+  }
+
+  function goSetup() {
+    state.runId++;
+    state.paused = false;
+    flushResumers();
+    state.phase = "setup";
+    state.nations.clear();
+    state.alliances = [];
+    clearFx();
+    setFocus([]);
+    for (const t of territories.values()) if (t.eyes) lookAt(t.id, null);
+    document.body.classList.add("setup-mode");
+    $("setup").hidden = false;
+    $("stage").hidden = true;
+    $("card-alliances").hidden = true;
+    $("card-log").hidden = true;
+    $("hud").hidden = true;
+    $("victory").hidden = true;
+    $("btn-pause").textContent = "⏸ 일시정지";
+    refreshSetup();
+    zoomHome();
+  }
+
+  function startGame() {
+    if (state.selected.size < 2) return;
+    const token = ++state.runId;
+    state.phase = "game";
+    state.paused = false;
+    state.turn = 0;
+    state.alliances = [];
+    state.lastWasAlliance = false;
+    state.nations.clear();
+    state.owner.clear();
+    for (const id of state.selected) {
+      const t = territories.get(id);
+      state.nations.set(id, { id, a2: t.a2, name: t.name, wins: 0, alive: true });
+      state.owner.set(id, id);
+      lookAt(id, null);
+    }
+    clearFx();
+    paintAll();
+    document.body.classList.remove("setup-mode");
+    $("setup").hidden = true;
+    $("victory").hidden = true;
+    $("card-alliances").hidden = false;
+    $("card-log").hidden = false;
+    $("rank-title").textContent = "순위";
+    $("hud").hidden = false;
+    $("btn-pause").textContent = "⏸ 일시정지";
+    $("log").innerHTML = "";
+    renderInfo();
+    updateHud();
+    showStage("준비!", "곧 룰렛이 돌아가요");
+    setSegments(nationSegs(aliveNations()));
+    runGame(token);
+  }
+
+  function flushResumers() {
+    const rs = state.resumers;
+    state.resumers = [];
+    rs.forEach((r) => r());
+  }
+
+  function setSpeed(v) {
+    state.speed = Number(v) || 1;
+    $("speed-setup").value = String(state.speed);
+    $("speed-game").value = String(state.speed);
+  }
+
+  // ───────────────────────── 버튼 연결 ─────────────────────────
+  function bindUi() {
+    $("btn-start").onclick = startGame;
+    $("btn-clear").onclick = () => {
+      state.selected.clear();
+      refreshSetup();
+    };
+    $("btn-exit").onclick = () => {
+      if (confirm("게임을 그만두고 처음 화면으로 갈까요?")) goSetup();
+    };
+    $("btn-pause").onclick = () => {
+      state.paused = !state.paused;
+      $("btn-pause").textContent = state.paused ? "▶ 계속" : "⏸ 일시정지";
+      if (!state.paused) flushResumers();
+    };
+    $("btn-again").onclick = startGame;
+    $("btn-home").onclick = goSetup;
+    $("speed-setup").onchange = (e) => setSpeed(e.target.value);
+    $("speed-game").onchange = (e) => setSpeed(e.target.value);
+  }
+
+  // ───────────────────────── 시작 ─────────────────────────
+  setupCanvas();
+  buildMap();
+  bindUi();
+  goSetup();
+})();
