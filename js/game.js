@@ -1101,6 +1101,50 @@
     return `<img class="flag-sm" src="${FLAG(n.a2)}" alt=""> <b>${n.name}</b>`;
   }
 
+  // 동맹을 맺으면 동맹의 동맹끼리도 모두 동맹이 돼요. 새로 생긴 동맹(직접 맺은 것 빼고)을 돌려줘요
+  function addAlliance(a, b) {
+    if (!isAllied(a, b)) state.alliances.push([a, b]);
+    return closeAlliances().filter((p) => !samePair(p, [a, b]));
+  }
+
+  function closeAlliances() {
+    const added = [];
+    const groupOf = (id) => {
+      const seen = new Set([id]);
+      const queue = [id];
+      while (queue.length) {
+        const x = queue.pop();
+        for (const [p, q] of state.alliances) {
+          const y = p === x ? q : q === x ? p : null;
+          if (y && !seen.has(y)) {
+            seen.add(y);
+            queue.push(y);
+          }
+        }
+      }
+      return [...seen];
+    };
+    const done = new Set();
+    for (const [p] of [...state.alliances]) {
+      if (done.has(p)) continue;
+      const g = groupOf(p);
+      g.forEach((id) => done.add(id));
+      for (let i = 0; i < g.length; i++)
+        for (let j = i + 1; j < g.length; j++)
+          if (!isAllied(g[i], g[j])) {
+            state.alliances.push([g[i], g[j]]);
+            added.push([g[i], g[j]]);
+          }
+    }
+    return added;
+  }
+
+  function logChained(pairs) {
+    for (const [x, y] of pairs) {
+      addLog(`🔗 동맹의 동맹: ${flagTag(state.nations.get(x))} 와(과) ${flagTag(state.nations.get(y))} 도 동맹!`);
+    }
+  }
+
   function isAllied(a, b) {
     return state.alliances.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
   }
@@ -1210,12 +1254,16 @@
     // 3) 행동 룰렛: 전쟁 / 동맹 / 식민지 풀어주기 / 파워 업 / 파워 다운
     const forcedWar = state.allianceStreak >= MAX_ALLIANCE_STREAK;
     const colonies = landsOf(actor.id).filter((tid) => tid !== actor.id);
-    const acts = ACTIONS.filter((x) => !(forcedWar && x.key === "ally") && !(x.key === "free" && !colonies.length));
+    // 이미 동맹인 나라와는 다시 동맹할 수 없어요
+    const allyPool = alive.filter((n) => n.id !== actor.id && !isAllied(actor.id, n.id) && !isFixedPair([actor.id, n.id]));
+    const noAlly = forcedWar || !allyPool.length;
+    const acts = ACTIONS.filter((x) => !(noAlly && x.key === "ally") && !(x.key === "free" && !colonies.length));
     const total = acts.reduce((sum, x) => sum + x.weight, 0);
     const kindSegs = acts.map((x) => ({ ...x, sub: `${Math.round((x.weight / total) * 100)}%` }));
     const notes = [];
     if (forcedWar) notes.push(`동맹은 연속 ${MAX_ALLIANCE_STREAK}번까지만!`);
     else if (state.allianceStreak) notes.push(`지금까지 동맹 연속 ${state.allianceStreak}번 (최대 ${MAX_ALLIANCE_STREAK}번)`);
+    else if (!allyPool.length) notes.push("모든 나라와 이미 동맹이라 동맹은 없어요");
     if (!colonies.length) notes.push("식민지가 없어서 풀어주기는 없어요");
     const ki = await step(spinWheel(`${actor.name}: 무엇이 나올까?`, kindSegs, notes.join(" · ")));
     const kind = acts[ki].key;
@@ -1229,10 +1277,10 @@
 
     if (kind === "ally") {
       // 4-a) 동맹: 룰렛으로 동맹국 뽑기
-      const oi = await step(spinWheel(`${actor.name}의 동맹국은?`, nationSegs(others)));
-      const ally = others[oi];
+      const oi = await step(spinWheel(`${actor.name}의 동맹국은?`, nationSegs(allyPool), "이미 동맹인 나라는 빠져요"));
+      const ally = allyPool[oi];
       state.allianceStreak++;
-      if (!isAllied(actor.id, ally.id)) state.alliances.push([actor.id, ally.id]);
+      const chained = addAlliance(actor.id, ally.id);
       drawLine(actor.id, ally.id, "ally-line");
       SOUND.sfx.alliance();
       setFocus([actor.id, ally.id]);
@@ -1240,6 +1288,7 @@
       lookAt(ally.id, anchorOf(actor.id));
       await step(zoomToNations([actor.id, ally.id], 1000));
       addLog(`🤝 ${flagTag(actor)} 와(과) ${flagTag(ally)} 동맹!`);
+      logChained(chained);
       $("stage-note").textContent = "동맹을 맺었어요!";
       renderInfo();
       await step(wait(1400));
@@ -1702,6 +1751,7 @@
     for (const [x, y] of state.alliances) {
       addLog(`🤝 시작 동맹: ${flagTag(state.nations.get(x))} 와(과) ${flagTag(state.nations.get(y))}`);
     }
+    logChained(closeAlliances());
     for (const [land, owner] of claims) {
       addLog(`🏳️ 미리 차지: ${flagTag(state.nations.get(owner))} 이(가) ${territories.get(land).name} 땅을 가지고 시작`);
     }
