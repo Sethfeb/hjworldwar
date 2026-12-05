@@ -9,6 +9,10 @@
 <body>
   <header class="topbar">
     <div class="brand">🌍 HJ 월드워</div>
+    <div class="sound-toggles">
+      <button class="btn small" id="btn-sfx" aria-label="효과음 켜기/끄기">🔊 효과음</button>
+      <button class="btn small" id="btn-bgm" aria-label="배경음 켜기/끄기">🎵 배경음</button>
+    </div>
     <div class="hud" id="hud" hidden>
       <span class="chip" id="hud-turn">1턴</span>
       <span class="chip" id="hud-left">남은 나라 0</span>
@@ -51,6 +55,7 @@
           <li>승률은 50% 나라와 싸울 때 이길 확률이에요. 같은 승률끼리는 50 : 50, 이길 때마다 4%p씩 올라가요 (최대 +20%p).</li>
           <li>동맹은 연속으로 나오지 않고, 동맹국도 공격할 수 있어요.</li>
           <li>진 나라 땅에는 이긴 나라 국기가 그려져요. 한 나라만 남으면 끝!</li>
+          <li>🔊 효과음과 🎵 배경음은 위쪽 버튼으로 켜고 끌 수 있어요.</li>
         </ul>
       </section>
 
@@ -112,6 +117,7 @@
   <script src="data/world.js"></script>
   <script src="js/countries.js"></script>
   <script src="js/flag-aspects.js"></script>
+  <script src="js/sound.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

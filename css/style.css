@@ -36,6 +36,8 @@ body { display: flex; flex-direction: column; }
   color: #fff;
 }
 .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+.sound-toggles { display: flex; gap: 6px; margin-left: auto; }
+.topbar .btn.off { opacity: 0.55; }
 .hud { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .chip {
   background: rgba(255, 255, 255, 0.12);
