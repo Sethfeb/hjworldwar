@@ -3,6 +3,7 @@ const SOUND = (() => {
   "use strict";
 
   const KEY = "hjworldwar.sound";
+  const BGM_VOL = 0.45; // 배경음 크기
   let ctx = null;
   let master, sfxBus, bgmBus;
   const prefs = { sfx: true, bgm: true };
@@ -33,7 +34,7 @@ const SOUND = (() => {
       sfxBus.gain.value = prefs.sfx ? 1 : 0;
       sfxBus.connect(master);
       bgmBus = ctx.createGain();
-      bgmBus.gain.value = prefs.bgm ? 0.35 : 0;
+      bgmBus.gain.value = prefs.bgm ? BGM_VOL : 0;
       bgmBus.connect(master);
     }
     if (ctx.state === "suspended") ctx.resume();
@@ -143,50 +144,51 @@ const SOUND = (() => {
     },
   };
 
-  // ───────── 배경음: 밝은 8마디 반복 ─────────
-  const BPM = 112;
-  const STEP = 60 / BPM / 2; // 8분음표
-  // 멜로디 (0 = 쉼), 8분음표 64개
-  const MELODY = [
-    72, 0, 76, 79, 81, 79, 76, 0, 74, 0, 76, 74, 72, 0, 67, 0,
-    69, 0, 72, 74, 76, 74, 72, 0, 74, 0, 0, 0, 0, 0, 0, 0,
-    72, 0, 76, 79, 81, 79, 84, 0, 81, 0, 79, 76, 74, 0, 76, 0,
-    79, 0, 76, 74, 72, 0, 74, 76, 72, 0, 0, 0, 0, 0, 0, 0,
-  ];
-  // 마디마다 베이스 음 (C, A-, F, G 진행)
-  const BASS = [48, 45, 41, 43, 48, 45, 41, 43];
+  // ───────── 배경음: 피아노 곡(audio/bgm.mp3)을 이어서 반복 ─────────
+  let bgmBuffer = null;
+  let bgmLoading = null;
+  let bgmSource = null;
+  let bgmWanted = false;
 
-  let bgmTimer = null;
-  let nextTime = 0;
-  let stepIdx = 0;
+  function loadBgm() {
+    if (bgmBuffer || bgmLoading || typeof BGM_DATA === "undefined") return bgmLoading;
+    const bin = atob(BGM_DATA);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    bgmLoading = new Promise((resolve, reject) => ctx.decodeAudioData(bytes.buffer, resolve, reject))
+      .then((buf) => {
+        bgmBuffer = buf;
+        if (bgmWanted) playBgm();
+      })
+      .catch(() => {
+        bgmLoading = null;
+      });
+    return bgmLoading;
+  }
 
-  function scheduleBgm() {
-    while (nextTime < ctx.currentTime + 0.25) {
-      const at = nextTime - ctx.currentTime;
-      const m = MELODY[stepIdx % MELODY.length];
-      if (m) tone(bgmBus, { type: "square", f0: hz(m), at, dur: STEP * 0.9, vol: 0.06, attack: 0.01 });
-      const bar = Math.floor(stepIdx / 8) % BASS.length;
-      if (stepIdx % 2 === 0) {
-        const b = BASS[bar] + (stepIdx % 4 === 2 ? 12 : 0);
-        tone(bgmBus, { type: "triangle", f0: hz(b), at, dur: STEP * 1.6, vol: 0.16, attack: 0.01 });
-      }
-      if (stepIdx % 4 === 0) noise({ at, dur: 0.06, vol: 0.05, freq: 6000, bus: bgmBus });
-      nextTime += STEP;
-      stepIdx++;
-    }
+  function playBgm() {
+    if (!bgmBuffer || bgmSource) return;
+    bgmSource = ctx.createBufferSource();
+    bgmSource.buffer = bgmBuffer;
+    bgmSource.loop = true; // 끊김 없이 반복
+    bgmSource.connect(bgmBus);
+    bgmSource.start();
   }
 
   function startBgm() {
-    if (!ctx || bgmTimer) return;
-    nextTime = ctx.currentTime + 0.1;
-    stepIdx = 0;
-    bgmTimer = setInterval(scheduleBgm, 60);
-    scheduleBgm();
+    if (!ctx) return;
+    bgmWanted = true;
+    if (bgmBuffer) playBgm();
+    else loadBgm();
   }
 
   function stopBgm() {
-    clearInterval(bgmTimer);
-    bgmTimer = null;
+    bgmWanted = false;
+    if (bgmSource) {
+      bgmSource.stop();
+      bgmSource.disconnect();
+      bgmSource = null;
+    }
   }
 
   function setSfx(on) {
@@ -198,7 +200,7 @@ const SOUND = (() => {
   function setBgm(on) {
     prefs.bgm = on;
     save();
-    if (ctx) bgmBus.gain.setTargetAtTime(on ? 0.35 : 0, ctx.currentTime, 0.05);
+    if (ctx) bgmBus.gain.setTargetAtTime(on ? BGM_VOL : 0, ctx.currentTime, 0.05);
   }
 
   return { unlock, sfx, startBgm, stopBgm, setSfx, setBgm, prefs };

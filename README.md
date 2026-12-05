@@ -21,7 +21,7 @@
 6. 한 나라만 남으면 세계 통일!
 
 - 러시아는 아시아로 처리해요.
-- 🔊 효과음(룰렛, 전쟁, 동맹, 정복, 세계 통일)과 🎵 배경음이 있어요. 위쪽 버튼으로 따로 켜고 끌 수 있고, 설정은 브라우저에 저장돼요. 소리 파일 없이 `js/sound.js`에서 Web Audio로 직접 만들어요.
+- 🔊 효과음(룰렛, 전쟁, 동맹, 정복, 세계 통일)과 🎵 배경음이 있어요. 위쪽 버튼으로 따로 켜고 끌 수 있고, 설정은 브라우저에 저장돼요. 효과음은 `js/sound.js`에서 Web Audio로 직접 만들고, 배경음은 피아노 곡(`audio/bgm.mp3`, 이 게임용으로 새로 만든 곡)을 반복해요. `index.html`을 바로 열어도 재생되도록 같은 곡을 `js/bgm-data.js`에 담아 뒀어요.
 - 게임 중에는 언제든 **나가기**로 처음 화면에 돌아갈 수 있고, **일시정지**와 **속도 조절**도 돼요.
 
 ## 파일 구성
@@ -32,6 +32,7 @@
 | `css/style.css` | 디자인 |
 | `js/game.js` | 게임 진행(룰렛, 화살표, 정복, 지도 확대) |
 | `js/sound.js` | 효과음과 배경음(Web Audio로 합성) |
+| `js/bgm-data.js`, `audio/bgm.mp3` | 배경음 피아노 곡 (Salamander Grand Piano 샘플로 연주, CC BY 3.0 Alexander Holm) |
 | `js/countries.js` | 나라 목록(국기 코드, 한국어 이름, 대륙) |
 | `data/world.js` | 세계지도 모양 데이터 ([world-atlas](https://github.com/topojson/world-atlas), Natural Earth 기반) |
 | `flags/` | 국기 이미지 ([flagcdn.com](https://flagcdn.com)) |
