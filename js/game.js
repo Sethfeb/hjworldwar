@@ -13,6 +13,7 @@
   const WIN_BONUS = 0.04; // 승리 1번당 승률 +4%p
   const MAX_BONUS = 0.2; // 승리 보너스는 최대 +20%p까지
   const RATES_KEY = "hjworldwar.rates"; // 브라우저에 승률 저장
+  const ALLY_KEY = "hjworldwar.startAlliances"; // 브라우저에 시작 동맹 저장
 
   const MAX_STRETCH = 3; // 국기를 나라 모양에 맞춰 늘릴 수 있는 최대 배율
 
@@ -39,6 +40,7 @@
     phase: "setup", // setup | game | over
     selected: new Set(), // 참여하는 나라 id
     rates: loadRates(), // 나라 id → 사용자가 정한 승률(%)
+    startAlliances: loadStartAlliances(), // 시작할 때 맺어 둘 동맹 [[a, b], ...]
     nations: new Map(), // id → { id, a2, name, wins, alive }
     owner: new Map(), // 땅 id → 주인 나라 id
     alliances: [], // [[a, b], ...]
@@ -67,6 +69,82 @@
     } catch {
       /* 저장이 안 돼도 게임은 계속 */
     }
+  }
+
+  // ───────────────────────── 시작 동맹 ─────────────────────────
+  function loadStartAlliances() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ALLY_KEY) || "[]");
+      return Array.isArray(saved) ? saved.filter((p) => Array.isArray(p) && p.length === 2) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveStartAlliances() {
+    try {
+      localStorage.setItem(ALLY_KEY, JSON.stringify(state.startAlliances));
+    } catch {
+      /* 저장이 안 돼도 게임은 계속 */
+    }
+  }
+
+  const samePair = ([a, b], [x, y]) => (a === x && b === y) || (a === y && b === x);
+
+  // 고른 나라들 사이의 시작 동맹만 쓰여요
+  function activeStartAlliances() {
+    return state.startAlliances.filter(([a, b]) => state.selected.has(a) && state.selected.has(b));
+  }
+
+  function renderStartAlliances() {
+    const box = $("start-allies");
+    const ids = [...state.selected]
+      .map((id) => territories.get(id))
+      .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    box.hidden = ids.length < 2;
+    if (ids.length < 2) return;
+    const opts = ids.map((t) => `<option value="${t.id}">${t.name}</option>`).join("");
+    for (const sel of [$("ally-a"), $("ally-b")]) {
+      const keep = sel.value;
+      sel.innerHTML = `<option value="">나라 고르기</option>${opts}`;
+      if (state.selected.has(keep)) sel.value = keep;
+    }
+    const list = activeStartAlliances();
+    $("ally-list").innerHTML = list.length
+      ? list
+          .map(([a, b], i) => {
+            const ta = territories.get(a);
+            const tb = territories.get(b);
+            return (
+              `<li><img class="flag-sm" src="${FLAG(ta.a2)}" alt=""><b>${ta.name}</b> 🤝 ` +
+              `<img class="flag-sm" src="${FLAG(tb.a2)}" alt=""><b>${tb.name}</b>` +
+              `<button class="btn small ghost ally-del" data-i="${i}" aria-label="동맹 빼기">✕</button></li>`
+            );
+          })
+          .join("")
+      : `<li class="muted">아직 없어요. 시작할 때는 동맹 없이 시작해요.</li>`;
+  }
+
+  function addStartAlliance() {
+    const a = $("ally-a").value;
+    const b = $("ally-b").value;
+    const note = $("ally-note");
+    note.textContent = "";
+    if (!a || !b) return (note.textContent = "두 나라를 골라요");
+    if (a === b) return (note.textContent = "서로 다른 나라를 골라요");
+    if (state.startAlliances.some((p) => samePair(p, [a, b]))) return (note.textContent = "이미 동맹이에요");
+    state.startAlliances.push([a, b]);
+    saveStartAlliances();
+    $("ally-b").value = "";
+    renderStartAlliances();
+  }
+
+  function removeStartAlliance(i) {
+    const pair = activeStartAlliances()[i];
+    if (!pair) return;
+    state.startAlliances = state.startAlliances.filter((p) => !samePair(p, pair));
+    saveStartAlliances();
+    renderStartAlliances();
   }
 
   function defaultRate(id) {
@@ -822,7 +900,7 @@
 
   function addLog(html) {
     const li = document.createElement("li");
-    li.innerHTML = `<span class="t">${state.turn}턴</span><span>${html}</span>`;
+    li.innerHTML = `<span class="t">${state.turn ? `${state.turn}턴` : "시작"}</span><span>${html}</span>`;
     $("log").prepend(li);
   }
 
@@ -889,6 +967,7 @@
           .join("")
       : `<li class="muted">대륙을 고르거나 지도를 눌러요</li>`;
     $("rate-tools").hidden = n === 0;
+    renderStartAlliances();
   }
 
   function onRateInput(e) {
@@ -978,6 +1057,10 @@
     $("hud").hidden = false;
     $("btn-pause").textContent = "⏸ 일시정지";
     $("log").innerHTML = "";
+    state.alliances = activeStartAlliances().map((p) => [...p]);
+    for (const [x, y] of state.alliances) {
+      addLog(`🤝 시작 동맹: ${flagTag(state.nations.get(x))} 와(과) ${flagTag(state.nations.get(y))}`);
+    }
     renderInfo();
     updateHud();
     showStage("준비!", "곧 룰렛이 돌아가요");
@@ -1031,6 +1114,11 @@
   function bindUi() {
     bindSound();
     $("btn-start").onclick = startGame;
+    $("btn-ally-add").onclick = addStartAlliance;
+    $("ally-list").addEventListener("click", (e) => {
+      const btn = e.target.closest(".ally-del");
+      if (btn) removeStartAlliance(Number(btn.dataset.i));
+    });
     $("ranking").addEventListener("input", onRateInput);
     $("ranking").addEventListener("change", onRateInput);
     $("btn-rates-reset").onclick = () => {

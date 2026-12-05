@@ -111,6 +111,14 @@ body { display: flex; flex-direction: column; }
 .selected-row { display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
 .field { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
 select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid #cdd5e3; }
+.start-allies { margin-top: 12px; padding: 10px; border: 1px dashed #cdd5e3; border-radius: 10px; }
+.start-allies h3 { margin: 0 0 8px; font-size: 13px; color: var(--ink); }
+.ally-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.ally-pick select { width: 100%; font-size: 13px; }
+.ally-note { color: var(--primary-dark); font-size: 12px; min-height: 0; margin-top: 4px; }
+.ally-list { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; max-height: 130px; overflow: auto; }
+.ally-list li { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
+.ally-list .ally-del { margin-left: auto; padding: 2px 8px; }
 .rules { margin: 14px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); line-height: 1.55; }
 
 /* 룰렛 */

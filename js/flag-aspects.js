@@ -54,6 +54,7 @@ const FLAG_ASPECT = {
   fr: 1.502,
   ga: 1.333,
   gb: 2.0,
+  gl: 1.502,
   ge: 1.502,
   gh: 1.502,
   gm: 1.502,
