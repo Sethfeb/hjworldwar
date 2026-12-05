@@ -829,6 +829,28 @@
     $("final-duel").hidden = true;
   }
 
+  // 남북한 중 하나가 우승하면, 먼저 탈락한 다른 하나도 부활해서 같이 우승해요
+  function reviveFixedPartners(winners) {
+    const out = [...winners];
+    for (const w of winners) {
+      for (const pair of FIXED_ALLIANCES) {
+        if (!pair.includes(w.id)) continue;
+        const partner = state.nations.get(pair[0] === w.id ? pair[1] : pair[0]);
+        if (!partner || partner.alive) continue;
+        partner.alive = true;
+        state.owner.set(partner.id, partner.id); // 원래 땅을 돌려받아요
+        out.push(partner);
+        addLog(`✨ ${flagTag(partner)} 부활! ${flagTag(w)}와(과) 함께 우승해요`);
+      }
+    }
+    if (out.length > winners.length) {
+      paintAll();
+      renderInfo();
+      $("hud-left").textContent = `🏆 ${out.map((n) => n.name).join(" & ")} 우승`;
+    }
+    return out;
+  }
+
   // 서로 싸우지 않는 나라끼리(같은 팀, 남북한)만 남으면 다 같이 승리
   function isJointWin() {
     const alive = aliveNations();
@@ -842,7 +864,7 @@
       while (aliveNations().length > 1 && !isJointWin()) {
         await playTurn(step);
       }
-      const left = aliveNations();
+      const left = reviveFixedPartners(aliveNations());
       left.length > 1 ? showJointVictory(left) : showVictory(left[0]);
     } catch (err) {
       if (err !== ABORT) throw err;
