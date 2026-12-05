@@ -221,7 +221,7 @@
   function loadClaims() {
     try {
       const saved = JSON.parse(localStorage.getItem(CLAIM_KEY) || "[]");
-      return Array.isArray(saved) ? saved.filter((c) => Array.isArray(c) && c.length === 2) : [];
+      return Array.isArray(saved) ? saved.filter((c) => Array.isArray(c) && c.length >= 2) : [];
     } catch {
       return [];
     }
@@ -265,7 +265,7 @@
             return (
               `<li><img class="flag-sm" src="${FLAG(to.a2)}" alt=""><b>${to.name}</b> 🏳️ ` +
               `<img class="flag-sm" src="${FLAG(tl.a2)}" alt="">${tl.name}` +
-              `<button class="btn small ghost claim-del" data-land="${land}" aria-label="빼기">✕</button></li>`
+              `<button class="btn small ghost claim-del" data-land="${land}" aria-label="풀어 주기">🔓 풀기</button></li>`
             );
           })
           .join("")
@@ -280,18 +280,23 @@
     if (!owner || !land) return (note.textContent = "주인 나라와 땅을 골라요");
     if (owner === land) return (note.textContent = "자기 자신은 차지할 수 없어요");
     // 참가 중인 나라를 차지하면 그 나라는 참가하지 않고 땅으로 시작해요
-    if (state.selected.has(land)) {
+    const wasPlaying = state.selected.has(land);
+    if (wasPlaying) {
       state.selected.delete(land);
       note.textContent = `${territories.get(land).name}은(는) 참가하지 않고 ${territories.get(owner).name} 땅으로 시작해요`;
     }
     state.claims = state.claims.filter(([l, o]) => l !== land && o !== land);
-    state.claims.push([land, owner]);
+    state.claims.push(wasPlaying ? [land, owner, 1] : [land, owner]);
     saveClaims();
     $("claim-land").value = "";
     refreshSetup();
   }
 
+  // 풀어 주면 원래 참가하던 나라는 다시 자기 나라로 참가해요
   function removeClaim(land) {
+    const c = state.claims.find(([l]) => l === land);
+    if (c && c[2]) state.selected.add(land);
+    $("claim-note").textContent = c ? `${territories.get(land).name}을(를) 풀어 줬어요` : "";
     state.claims = state.claims.filter(([l]) => l !== land);
     saveClaims();
     refreshSetup();
