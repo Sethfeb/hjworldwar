@@ -46,6 +46,9 @@
   let currentK = 1;
   let gRoot, gEmpire, gLand, gEyes, gFx, defs;
   const geomById = new Map(); // 땅 id → 지도 데이터 조각 (국경 합치기용)
+  let gOver = null;
+  let eraRemnant = null;
+  let eraFeature = null; // 지금 쓰는 대한민국 시대 땅 모양 (없으면 지금 모양)
   let featureById = new Map(); // 지도 데이터에 없는 땅 id → 직접 만든 모양
 
   // 지도 조각 하나하나 (id → 정보)
@@ -242,6 +245,7 @@
     if (!t) return;
     t.name = era.name;
     t.a2 = era.a2;
+    updateEraShape();
     $("korea-era").value = era.key;
     $("era-note").textContent = era.key === "now" ? "" : `${era.name} (${era.years}) 깃발로 싸워요`;
     try {
@@ -383,6 +387,7 @@
     gRoot = svg.append("g");
     gEmpire = gRoot.append("g").attr("class", "empires");
     gLand = gRoot.append("g");
+    gOver = gRoot.append("g").attr("class", "era-over"); // 시대 땅은 다른 나라 위에 그려요
     gEyes = gRoot.append("g");
     gFx = gRoot.append("g");
 
@@ -429,6 +434,13 @@
         t.eyes.g.classed("gone", false);
       }
     }
+
+    // 시대 땅을 고르면, 지금 한국 땅 중 시대 땅이 아닌 곳은 빈 땅(연두색)으로 보여요
+    const kr = territories.get(KOREA_ID);
+    eraRemnant = gLand.insert("path", ":first-child").attr("class", "land idle")
+      .attr("d", kr ? kr.el.attr("d") : null).attr("display", "none").style("pointer-events", "none");
+    defs.append("clipPath").attr("id", "era-clip").append("path")
+      .attr("d", path(topojson.merge(WORLD, ERA_CLIP_IDS.map((id) => geomById.get(id)).filter(Boolean))));
 
     zoom = d3
       .zoom()
@@ -549,13 +561,16 @@
     const key = [...tids].sort().join(",");
     let parts = empireCache.get(key);
     if (!parts) {
-      const merged = topojson.merge(WORLD, tids.map((id) => geomById.get(id)).filter(Boolean));
+      const useEra = eraFeature && tids.includes(KOREA_ID);
+      const geoms = tids.filter((id) => !(useEra && id === KOREA_ID)).map((id) => geomById.get(id)).filter(Boolean);
+      const merged = topojson.merge(WORLD, geoms);
       const polys = merged.type === "MultiPolygon" ? merged.coordinates : merged.coordinates.length ? [merged.coordinates] : [];
       for (const id of tids) if (featureById.has(id)) polys.push(featureById.get(id).geometry.coordinates);
       parts = polys.map((coords) => {
         const f = { type: "Feature", geometry: { type: "Polygon", coordinates: coords } };
         return { d: path(f), bounds: clampBounds(path.bounds(f)) };
       });
+      if (useEra) parts.push({ d: path(eraFeature), bounds: clampBounds(path.bounds(eraFeature)), over: true });
       if (empireCache.size > 500) empireCache.clear();
       empireCache.set(key, parts);
     }
@@ -573,17 +588,15 @@
       const a2 = state.nations.get(owner)?.a2 || territories.get(owner).a2;
       empireParts(tids).forEach((part, i) => data.push({ key: `${owner}-${i}`, owner, a2, ...part }));
     }
-    const sel = gEmpire.selectAll("path.empire").data(data, (d) => d.key);
+    const sel = gRoot.selectAll("path.empire").data(data, (d) => d.key);
     sel.exit().each((d) => defs.select(`#emp-${d.key}`).remove()).remove();
-    sel
-      .enter()
-      .append("path")
-      .attr("class", "empire")
-      .each((d) => {
-        defs.append("pattern").attr("id", `emp-${d.key}`).attr("patternUnits", "userSpaceOnUse")
-          .append("image").attr("preserveAspectRatio", "none");
-      })
-      .merge(sel)
+    // 새 덩어리는 아래 층에 만들고, 시대 땅은 아래에서 위 층으로 옮겨요
+    sel.enter().each((d) => {
+      defs.append("pattern").attr("id", `emp-${d.key}`).attr("patternUnits", "userSpaceOnUse")
+        .append("image").attr("preserveAspectRatio", "none");
+      gEmpire.append("path").attr("class", "empire").datum(d);
+    });
+    gRoot.selectAll("path.empire")
       .attr("d", (d) => d.d)
       .attr("fill", (d) => `url(#emp-${d.key})`)
       .classed("focus", (d) => focusSet.has(d.owner))
@@ -593,7 +606,42 @@
           .attr("x", x0).attr("y", y0)
           .attr("width", Math.max(1, x1 - x0)).attr("height", Math.max(1, y1 - y0));
         setFlag(pat.select("image"), d.bounds, d.a2);
+      })
+      .attr("clip-path", (d) => (d.over ? "url(#era-clip)" : null))
+      .each(function (d) {
+        (d.over ? gOver : gEmpire).node().appendChild(this);
       });
+  }
+
+  // 시대 땅 모양: 고른 시대가 있고 대한민국이 참가할 때만 바꿔요
+  function updateEraShape() {
+    const t = territories.get(KOREA_ID);
+    if (!t) return;
+    const era = KOREA_ERAS.find((e) => e.a2 === t.a2);
+    const ring = era && ERA_SHAPES[era.key];
+    const want = ring && state.selected.has(KOREA_ID) ? era.key : null;
+    if ((eraFeature && eraFeature.era) === want) return;
+    if (!t.orig) t.orig = { d: t.el.attr("d"), anchor: t.anchor, bounds: t.bounds, size: t.size };
+    empireCache.clear();
+    if (want) {
+      let f = { type: "Feature", era: want, geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] } };
+      // d3는 시계 방향 고리만 안쪽으로 봐요: 반대면 뒤집어요
+      if (d3.geoArea(f) > 2 * Math.PI) f.geometry.coordinates[0].reverse();
+      eraFeature = f;
+      t.el.attr("d", path(f)).attr("clip-path", "url(#era-clip)").raise();
+      t.anchor = path.centroid(f);
+      t.bounds = clampBounds(path.bounds(f));
+      t.size = Math.sqrt(Math.abs(path.area(f)));
+      eraRemnant.attr("display", null);
+    } else {
+      eraFeature = null;
+      Object.assign(t, { anchor: t.orig.anchor, bounds: t.orig.bounds, size: t.orig.size });
+      t.el.attr("d", t.orig.d).attr("clip-path", null);
+      eraRemnant.attr("display", "none");
+    }
+    t.eyes.g.remove();
+    t.eyes = makeEyes(t);
+    paint(t);
   }
 
   // ───────────────────────── 화면 이동 ─────────────────────────
@@ -650,9 +698,10 @@
     if (!k) return null;
     const all = [...territories.values()];
     const ALIAS = { 한국: "410", 남한: "410", 코리아: "410", 조선: "408", 영국: "826", 호주: "036", 터키: "792" };
+    const exact = all.find((t) => norm(t.name) === k);
+    if (exact) return exact;
     if (ALIAS[k]) return territories.get(ALIAS[k]);
     return (
-      all.find((t) => norm(t.name) === k) ||
       all.find((t) => norm(t.name).startsWith(k)) ||
       all.find((t) => norm(t.name).includes(k) || norm(t.feature.properties.name || "").includes(k)) ||
       null
@@ -1408,6 +1457,7 @@
   }
 
   function refreshSetup() {
+    updateEraShape();
     state.owner.clear();
     for (const id of state.selected) state.owner.set(id, id);
     for (const [land, owner] of activeClaims()) state.owner.set(land, owner);
