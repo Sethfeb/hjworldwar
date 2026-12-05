@@ -91,9 +91,17 @@
 
   const samePair = ([a, b], [x, y]) => (a === x && b === y) || (a === y && b === x);
 
-  // 고른 나라들 사이의 시작 동맹만 쓰여요
+  // 언제나 동맹인 나라들 (둘 다 참가하면 자동으로 동맹, 뺄 수 없어요)
+  const FIXED_ALLIANCES = [[KOREA_ID, NORTH_KOREA_ID]];
+  const isFixedPair = (p) => FIXED_ALLIANCES.some((f) => samePair(f, p));
+
+  // 고른 나라들 사이의 시작 동맹만 쓰여요 (고정 동맹이 맨 앞)
   function activeStartAlliances() {
-    return state.startAlliances.filter(([a, b]) => state.selected.has(a) && state.selected.has(b));
+    const both = ([a, b]) => state.selected.has(a) && state.selected.has(b);
+    return [
+      ...FIXED_ALLIANCES.filter(both),
+      ...state.startAlliances.filter((p) => both(p) && !isFixedPair(p)),
+    ];
   }
 
   function renderStartAlliances() {
@@ -118,7 +126,9 @@
             return (
               `<li><img class="flag-sm" src="${FLAG(ta.a2)}" alt=""><b>${ta.name}</b> 🤝 ` +
               `<img class="flag-sm" src="${FLAG(tb.a2)}" alt=""><b>${tb.name}</b>` +
-              `<button class="btn small ghost ally-del" data-i="${i}" aria-label="동맹 빼기">✕</button></li>`
+              (isFixedPair([a, b])
+                ? `<span class="ally-lock">🔒 언제나 동맹</span></li>`
+                : `<button class="btn small ghost ally-del" data-i="${i}" aria-label="동맹 빼기">✕</button></li>`)
             );
           })
           .join("")
@@ -132,7 +142,8 @@
     note.textContent = "";
     if (!a || !b) return (note.textContent = "두 나라를 골라요");
     if (a === b) return (note.textContent = "서로 다른 나라를 골라요");
-    if (state.startAlliances.some((p) => samePair(p, [a, b]))) return (note.textContent = "이미 동맹이에요");
+    if (isFixedPair([a, b]) || state.startAlliances.some((p) => samePair(p, [a, b])))
+      return (note.textContent = "이미 동맹이에요");
     state.startAlliances.push([a, b]);
     saveStartAlliances();
     $("ally-b").value = "";
@@ -141,7 +152,7 @@
 
   function removeStartAlliance(i) {
     const pair = activeStartAlliances()[i];
-    if (!pair) return;
+    if (!pair || isFixedPair(pair)) return;
     state.startAlliances = state.startAlliances.filter((p) => !samePair(p, pair));
     saveStartAlliances();
     renderStartAlliances();

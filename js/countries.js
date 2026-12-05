@@ -193,3 +193,4 @@ const COUNTRIES = {
 };
 
 const KOREA_ID = "410";
+const NORTH_KOREA_ID = "408";
