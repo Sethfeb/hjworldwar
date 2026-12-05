@@ -33,6 +33,9 @@
     <!-- 왼쪽: 설정 / 룰렛 -->
     <aside class="side left">
       <section class="card" id="setup">
+        <div class="start-top">
+          <button class="btn primary big" id="btn-start" disabled>⚔️ 시작!</button>
+        </div>
         <h2>대륙을 고르세요</h2>
         <div class="continents" id="continent-buttons"></div>
         <div class="top10">
@@ -56,6 +59,17 @@
           <div class="ally-note" id="ally-note"></div>
           <ul class="ally-list" id="ally-list"></ul>
         </div>
+        <div class="start-allies" id="claims-box" hidden>
+          <h3>🏳️ 미리 차지한 땅 (골라도 되고 안 골라도 돼요)</h3>
+          <div class="ally-pick">
+            <select id="claim-owner" aria-label="주인 나라"></select>
+            <span>👉</span>
+            <select id="claim-land" aria-label="차지할 땅"></select>
+            <button class="btn small" id="btn-claim-add">차지</button>
+          </div>
+          <div class="ally-note" id="claim-note"></div>
+          <ul class="ally-list" id="claim-list"></ul>
+        </div>
         <div class="team-box" id="team-box" hidden>
           <label class="team-toggle"><input type="checkbox" id="team-mode" /> 👥 팀전 (같은 팀끼리는 싸우지 않아요)</label>
           <div class="team-tools" id="team-tools" hidden>
@@ -78,12 +92,11 @@
             <option value="4">아주 빠르게</option>
           </select>
         </label>
-        <button class="btn primary big" id="btn-start" disabled>⚔️ 시작!</button>
         <ul class="rules">
           <li>룰렛으로 나라를 뽑고 <b>전쟁 60 : 동맹 40</b> 룰렛을 돌려요.</li>
           <li>전쟁이면 화살표가 가리키는 나라와 싸워요. 오른쪽 목록에서 <b>나라별 승률</b>을 정할 수 있어요 (기본 50%, 🇰🇷 대한민국 99%).</li>
           <li>승률은 50% 나라와 싸울 때 이길 확률이에요. 같은 승률끼리는 50 : 50, 이길 때마다 4%p씩 올라가요 (최대 +20%p).</li>
-          <li>동맹은 연속 최대 5번까지 나올 수 있고, 동맹국도 공격할 수 있어요. 시작 전에 <b>시작 동맹</b>을 맺어 둘 수도 있어요. 🇰🇷 대한민국과 🇰🇵 북한은 둘 다 참가하면 언제나 동맹이고 서로 공격하지 않아요. 둘만 남으면 둘 다 승리! 한 나라가 먼저 탈락해도 다른 나라가 우승하면 부활해서 같이 우승해요.</li>
+          <li>동맹은 연속 최대 5번까지 나올 수 있고, 동맹국도 공격할 수 있어요. 시작 전에 <b>시작 동맹</b>을 맺어 두거나, 어떤 나라가 다른 땅을 <b>미리 차지</b>하고 시작하게 할 수도 있어요. 🇰🇷 대한민국과 🇰🇵 북한은 둘 다 참가하면 언제나 동맹이고 서로 공격하지 않아요. 둘만 남으면 둘 다 승리! 한 나라가 먼저 탈락해도 다른 나라가 우승하면 부활해서 같이 우승해요.</li>
           <li>👥 <b>팀전</b>을 켜면 팀을 나눠 싸워요. 같은 팀끼리는 싸우지 않고, 한 팀만 남으면 그 팀 승리!</li>
           <li>진 나라 땅에는 이긴 나라 국기가 그려져요. 나라 2개가 남으면 <b>FINAL DUEL</b>(결승전)! 한 나라만 남으면 끝!</li>
           <li>🔊 효과음과 🎵 배경음은 위쪽 버튼으로 켜고 끌 수 있어요.</li>

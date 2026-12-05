@@ -15,6 +15,7 @@
   const MAX_BONUS = 0.2; // 승리 보너스는 최대 +20%p까지
   const RATES_KEY = "hjworldwar.rates"; // 브라우저에 승률 저장
   const ALLY_KEY = "hjworldwar.startAlliances"; // 브라우저에 시작 동맹 저장
+  const CLAIM_KEY = "hjworldwar.claims"; // 브라우저에 미리 차지한 땅 저장
   const TEAM_KEY = "hjworldwar.teams"; // 브라우저에 팀전 설정 저장
   const MAX_TEAMS = 4;
 
@@ -46,6 +47,7 @@
     selected: new Set(), // 참여하는 나라 id
     rates: loadRates(), // 나라 id → 사용자가 정한 승률(%)
     startAlliances: loadStartAlliances(), // 시작할 때 맺어 둘 동맹 [[a, b], ...]
+    claims: loadClaims(), // 미리 차지한 땅 [[땅, 주인], ...]
     ...loadTeams(), // teamMode: 팀전 켜짐, teams: 나라 id → 팀 번호(1~4)
     nations: new Map(), // id → { id, a2, name, wins, alive }
     owner: new Map(), // 땅 id → 주인 나라 id
@@ -213,6 +215,86 @@
     state.startAlliances = state.startAlliances.filter((p) => !samePair(p, pair));
     saveStartAlliances();
     renderStartAlliances();
+  }
+
+  // ───────────────────────── 미리 차지한 땅 ─────────────────────────
+  function loadClaims() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CLAIM_KEY) || "[]");
+      return Array.isArray(saved) ? saved.filter((c) => Array.isArray(c) && c.length === 2) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveClaims() {
+    try {
+      localStorage.setItem(CLAIM_KEY, JSON.stringify(state.claims));
+    } catch {
+      /* 저장이 안 돼도 게임은 계속 */
+    }
+  }
+
+  // 주인이 참가하고, 땅은 참가하지 않을 때만 쓰여요
+  function activeClaims() {
+    return state.claims.filter(([land, owner]) => state.selected.has(owner) && !state.selected.has(land) && territories.has(land));
+  }
+
+  function renderClaims() {
+    const box = $("claims-box");
+    box.hidden = state.selected.size < 1;
+    if (box.hidden) return;
+    const byName = (a, b) => a.name.localeCompare(b.name, "ko");
+    const owners = [...state.selected].map((id) => territories.get(id)).sort(byName);
+    const lands = [...territories.values()].filter((t) => COUNTRIES[t.id]).sort(byName);
+    const fill = (sel, list, label) => {
+      const keep = sel.value;
+      sel.innerHTML = `<option value="">${label}</option>` +
+        list.map((t) => `<option value="${t.id}">${t.name}${state.selected.has(t.id) ? " (참가 중)" : ""}</option>`).join("");
+      if (list.some((t) => t.id === keep)) sel.value = keep;
+    };
+    fill($("claim-owner"), owners, "주인 나라");
+    fill($("claim-land"), lands, "차지할 땅");
+    $("claim-owner").querySelectorAll("option").forEach((o) => (o.textContent = o.textContent.replace(" (참가 중)", "")));
+    const list = activeClaims();
+    $("claim-list").innerHTML = list.length
+      ? list
+          .map(([land, owner]) => {
+            const tl = territories.get(land);
+            const to = territories.get(owner);
+            return (
+              `<li><img class="flag-sm" src="${FLAG(to.a2)}" alt=""><b>${to.name}</b> 🏳️ ` +
+              `<img class="flag-sm" src="${FLAG(tl.a2)}" alt="">${tl.name}` +
+              `<button class="btn small ghost claim-del" data-land="${land}" aria-label="빼기">✕</button></li>`
+            );
+          })
+          .join("")
+      : `<li class="muted">아직 없어요. 모두 자기 땅만 가지고 시작해요.</li>`;
+  }
+
+  function addClaim() {
+    const owner = $("claim-owner").value;
+    const land = $("claim-land").value;
+    const note = $("claim-note");
+    note.textContent = "";
+    if (!owner || !land) return (note.textContent = "주인 나라와 땅을 골라요");
+    if (owner === land) return (note.textContent = "자기 자신은 차지할 수 없어요");
+    // 참가 중인 나라를 차지하면 그 나라는 참가하지 않고 땅으로 시작해요
+    if (state.selected.has(land)) {
+      state.selected.delete(land);
+      note.textContent = `${territories.get(land).name}은(는) 참가하지 않고 ${territories.get(owner).name} 땅으로 시작해요`;
+    }
+    state.claims = state.claims.filter(([l, o]) => l !== land && o !== land);
+    state.claims.push([land, owner]);
+    saveClaims();
+    $("claim-land").value = "";
+    refreshSetup();
+  }
+
+  function removeClaim(land) {
+    state.claims = state.claims.filter(([l]) => l !== land);
+    saveClaims();
+    refreshSetup();
   }
 
   function defaultRate(id) {
@@ -1207,6 +1289,7 @@
   function refreshSetup() {
     state.owner.clear();
     for (const id of state.selected) state.owner.set(id, id);
+    for (const [land, owner] of activeClaims()) state.owner.set(land, owner);
     paintAll();
     renderContinentButtons();
     renderTop10();
@@ -1253,6 +1336,7 @@
       : `<li class="muted">대륙을 고르거나 지도를 눌러요</li>`;
     $("rate-tools").hidden = n === 0;
     renderStartAlliances();
+    renderClaims();
   }
 
   function onRateInput(e) {
@@ -1334,6 +1418,8 @@
       state.owner.set(id, id);
       lookAt(id, null);
     }
+    const claims = activeClaims();
+    for (const [land, owner] of claims) state.owner.set(land, owner);
     clearFx();
     paintAll();
     document.body.classList.remove("setup-mode");
@@ -1349,6 +1435,9 @@
     state.alliances = activeStartAlliances().map((p) => [...p]);
     for (const [x, y] of state.alliances) {
       addLog(`🤝 시작 동맹: ${flagTag(state.nations.get(x))} 와(과) ${flagTag(state.nations.get(y))}`);
+    }
+    for (const [land, owner] of claims) {
+      addLog(`🏳️ 미리 차지: ${flagTag(state.nations.get(owner))} 이(가) ${territories.get(land).name} 땅을 가지고 시작`);
     }
     renderInfo();
     updateHud();
@@ -1438,6 +1527,11 @@
       v ? state.teams.set(sel.dataset.teamId, v) : state.teams.delete(sel.dataset.teamId);
       saveTeams();
       refreshSetup();
+    });
+    $("btn-claim-add").onclick = addClaim;
+    $("claim-list").addEventListener("click", (e) => {
+      const btn = e.target.closest(".claim-del");
+      if (btn) removeClaim(btn.dataset.land);
     });
     $("ally-list").addEventListener("click", (e) => {
       const btn = e.target.closest(".ally-del");

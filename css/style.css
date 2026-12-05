@@ -125,7 +125,7 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
 .ally-list { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; max-height: 130px; overflow: auto; }
 .ally-list li { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
 .ally-list .ally-lock { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.ally-list .ally-del { margin-left: auto; padding: 2px 8px; }
+.ally-list .ally-del, .ally-list .claim-del { margin-left: auto; padding: 2px 8px; }
 .team-box { margin-top: 10px; padding: 10px; border: 1px dashed #cdd5e3; border-radius: 10px; font-size: 13px; }
 .team-toggle { display: flex; align-items: center; gap: 6px; font-weight: 700; cursor: pointer; }
 .team-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
@@ -398,3 +398,7 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   .map-area { height: 60vh; order: -1; }
   .side.left { order: 0; }
 }
+
+/* 시작 버튼은 언제나 설정 칸 맨 위에 붙어 있어요 */
+.start-top { position: sticky; top: 0; z-index: 5; background: var(--card); margin: -16px -16px 12px; padding: 12px 16px; border-radius: var(--radius) var(--radius) 0 0; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+.start-top #btn-start { width: 100%; margin: 0; }
