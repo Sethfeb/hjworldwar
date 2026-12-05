@@ -120,6 +120,18 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
 .ally-list li { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
 .ally-list .ally-lock { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .ally-list .ally-del { margin-left: auto; padding: 2px 8px; }
+.team-box { margin-top: 10px; padding: 10px; border: 1px dashed #cdd5e3; border-radius: 10px; font-size: 13px; }
+.team-toggle { display: flex; align-items: center; gap: 6px; font-weight: 700; cursor: pointer; }
+.team-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.team-note { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.team-hint { margin: 6px 0 0; font-size: 12px; }
+.team-badge { font-size: 11px; font-weight: 800; color: #fff; padding: 1px 6px; border-radius: 999px; background: #999; white-space: nowrap; }
+.team-badge.t1, .team-sel.t1 { background: #ff6b4a; }
+.team-badge.t2, .team-sel.t2 { background: #3d8bfd; }
+.team-badge.t3, .team-sel.t3 { background: #2fb36d; }
+.team-badge.t4, .team-sel.t4 { background: #9b72cf; }
+.team-sel { font-size: 12px; padding: 2px 4px; border-radius: 6px; }
+.team-sel.t1, .team-sel.t2, .team-sel.t3, .team-sel.t4 { color: #fff; font-weight: 700; border-color: transparent; }
 .rules { margin: 14px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); line-height: 1.55; }
 
 /* 룰렛 */
@@ -288,7 +300,9 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
 }
 .trophy { font-size: 56px; }
 .victory-flags { display: flex; gap: 12px; justify-content: center; }
-#victory-flag, #victory-flag2 { height: 90px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); margin: 8px 0; }
+.victory-flags.many img { height: 60px; }
+.victory-flags { flex-wrap: wrap; max-width: 520px; margin: 0 auto; }
+.victory-flags img { height: 90px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); margin: 8px 0; }
 .victory-card h2 { margin: 8px 0; font-size: 28px; }
 .victory-buttons { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
 

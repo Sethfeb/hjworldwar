@@ -8,12 +8,15 @@
   const ABORT = new Error("aborted");
 
   const WAR_CHANCE = 0.6; // 전쟁 60 : 동맹 40
+  const MAX_ALLIANCE_STREAK = 5; // 동맹은 연속 최대 5번
   const DEFAULT_RATE = 50; // 나라별 기본 승률(%)
   const KOREA_RATE = 99; // 대한민국 기본 승률(%)
   const WIN_BONUS = 0.04; // 승리 1번당 승률 +4%p
   const MAX_BONUS = 0.2; // 승리 보너스는 최대 +20%p까지
   const RATES_KEY = "hjworldwar.rates"; // 브라우저에 승률 저장
   const ALLY_KEY = "hjworldwar.startAlliances"; // 브라우저에 시작 동맹 저장
+  const TEAM_KEY = "hjworldwar.teams"; // 브라우저에 팀전 설정 저장
+  const MAX_TEAMS = 4;
 
   const MAX_STRETCH = 3; // 국기를 나라 모양에 맞춰 늘릴 수 있는 최대 배율
 
@@ -42,10 +45,11 @@
     selected: new Set(), // 참여하는 나라 id
     rates: loadRates(), // 나라 id → 사용자가 정한 승률(%)
     startAlliances: loadStartAlliances(), // 시작할 때 맺어 둘 동맹 [[a, b], ...]
+    ...loadTeams(), // teamMode: 팀전 켜짐, teams: 나라 id → 팀 번호(1~4)
     nations: new Map(), // id → { id, a2, name, wins, alive }
     owner: new Map(), // 땅 id → 주인 나라 id
     alliances: [], // [[a, b], ...]
-    lastWasAlliance: false,
+    allianceStreak: 0, // 동맹이 연속으로 나온 횟수
     finalShown: false, // 결승전 안내를 이미 보여줬는지
     turn: 0,
     speed: 1,
@@ -70,6 +74,57 @@
     } catch {
       /* 저장이 안 돼도 게임은 계속 */
     }
+  }
+
+  // ───────────────────────── 팀전 ─────────────────────────
+  function loadTeams() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(TEAM_KEY) || "{}");
+      return { teamMode: Boolean(saved.on), teams: new Map(Object.entries(saved.teams || {})) };
+    } catch {
+      return { teamMode: false, teams: new Map() };
+    }
+  }
+
+  function saveTeams() {
+    try {
+      localStorage.setItem(TEAM_KEY, JSON.stringify({ on: state.teamMode, teams: Object.fromEntries(state.teams) }));
+    } catch {
+      /* 저장이 안 돼도 게임은 계속 */
+    }
+  }
+
+  // 게임 중에는 시작할 때 정한 팀을 써요 (0 = 팀 없음)
+  function teamOf(id) {
+    if (state.phase !== "setup") return state.nations.get(id)?.team || 0;
+    return state.teamMode ? state.teams.get(id) || 0 : 0;
+  }
+
+  // 같은 팀이거나 남북한이면 서로 싸우지 않아요
+  function friendly(a, b) {
+    if (isFixedPair([a, b])) return true;
+    const ta = teamOf(a);
+    return ta !== 0 && ta === teamOf(b);
+  }
+
+  function allFriendly(list) {
+    return list.every((x, i) => list.every((y, j) => i === j || friendly(x.id, y.id)));
+  }
+
+  // 편 수 (팀은 한 편, 팀 없는 나라는 각자 한 편)
+  function sideCount(ids) {
+    const sides = new Set(ids.map((id) => (teamOf(id) ? `t${teamOf(id)}` : id)));
+    return sides.size;
+  }
+
+  const teamBadge = (t) => (t ? `<span class="team-badge t${t}">${t}팀</span>` : "");
+
+  function autoTeams() {
+    const k = Number($("team-count").value) || 2;
+    const ids = [...state.selected].sort(() => Math.random() - 0.5);
+    ids.forEach((id, i) => state.teams.set(id, (i % k) + 1));
+    saveTeams();
+    refreshSetup();
   }
 
   // ───────────────────────── 시작 동맹 ─────────────────────────
@@ -774,10 +829,10 @@
     $("final-duel").hidden = true;
   }
 
-  // 서로 공격하지 않는 나라끼리(남북한)만 남으면 둘 다 승리
+  // 서로 싸우지 않는 나라끼리(같은 팀, 남북한)만 남으면 다 같이 승리
   function isJointWin() {
     const alive = aliveNations();
-    return alive.length === 2 && isFixedPair([alive[0].id, alive[1].id]);
+    return alive.length > 1 && allFriendly(alive);
   }
 
   async function runGame(token) {
@@ -788,7 +843,7 @@
         await playTurn(step);
       }
       const left = aliveNations();
-      left.length === 2 ? showJointVictory(left[0], left[1]) : showVictory(left[0]);
+      left.length > 1 ? showJointVictory(left) : showVictory(left[0]);
     } catch (err) {
       if (err !== ABORT) throw err;
     }
@@ -802,7 +857,7 @@
 
     // 0) 나라 2개만 남으면 결승전!
     const alive = aliveNations();
-    if (alive.length === 2 && !state.finalShown) {
+    if (alive.length === 2 && !state.finalShown && !friendly(alive[0].id, alive[1].id)) {
       state.finalShown = true;
       await step(showFinalDuel(alive[0], alive[1]));
     }
@@ -818,7 +873,7 @@
     await step(zoomToNations([actor.id], 1100));
 
     // 3) 전쟁 / 동맹
-    const forcedWar = state.lastWasAlliance;
+    const forcedWar = state.allianceStreak >= MAX_ALLIANCE_STREAK;
     const kindSegs = forcedWar
       ? [{ label: "전쟁", icon: "⚔️ ", weight: 1, color: "#ff6b4a" }]
       : [
@@ -826,7 +881,11 @@
           { label: "동맹", icon: "🤝 ", sub: `${Math.round((1 - WAR_CHANCE) * 100)}%`, weight: 1 - WAR_CHANCE, color: "#4d96ff" },
         ];
     const ki = await step(
-      spinWheel(`${actor.name}: 전쟁? 동맹?`, kindSegs, forcedWar ? "동맹은 연속으로 나올 수 없어요 → 전쟁!" : "")
+      spinWheel(`${actor.name}: 전쟁? 동맹?`, kindSegs, forcedWar
+          ? `동맹은 연속 ${MAX_ALLIANCE_STREAK}번까지만! → 전쟁!`
+          : state.allianceStreak
+            ? `지금까지 동맹 연속 ${state.allianceStreak}번 (최대 ${MAX_ALLIANCE_STREAK}번)`
+            : "")
     );
     await step(wait(600));
 
@@ -836,7 +895,7 @@
       // 4-a) 동맹: 룰렛으로 동맹국 뽑기
       const oi = await step(spinWheel(`${actor.name}의 동맹국은?`, nationSegs(others)));
       const ally = others[oi];
-      state.lastWasAlliance = true;
+      state.allianceStreak++;
       if (!isAllied(actor.id, ally.id)) state.alliances.push([actor.id, ally.id]);
       drawLine(actor.id, ally.id, "ally-line");
       SOUND.sfx.alliance();
@@ -854,10 +913,10 @@
     }
 
     // 4-b) 전쟁: 화살표로 상대 정하기
-    state.lastWasAlliance = false;
+    state.allianceStreak = 0;
     await step(zoomToNations(alive.map((n) => n.id), 900));
-    // 남북한은 서로 공격하지 않아요
-    const targets = others.filter((n) => !isFixedPair([actor.id, n.id]));
+    // 같은 팀, 남북한은 서로 공격하지 않아요
+    const targets = others.filter((n) => !friendly(actor.id, n.id));
     const targetId = await step(spinArrow(actor.id, targets.map((n) => n.id)));
     const target = state.nations.get(targetId);
     drawLine(actor.id, target.id, "battle-line");
@@ -946,7 +1005,7 @@
       .map(
         ({ n, lands }, i) =>
           `<li class="${n.alive ? "" : "out"}"><span class="num">${i + 1}</span>` +
-          `<img class="flag-sm" src="${FLAG(n.a2)}" alt=""><span class="name">${n.name}</span>` +
+          `<img class="flag-sm" src="${FLAG(n.a2)}" alt=""><span class="name">${n.name}</span>${teamBadge(n.team)}` +
           `<span class="stat">땅 ${lands} · 승 ${n.wins} · ${Math.round(powerOf(n) * 100)}%</span></li>`
       )
       .join("");
@@ -963,27 +1022,38 @@
     $("log").prepend(li);
   }
 
-  function showJointVictory(a, b) {
+  function setVictoryFlags(list) {
+    $("victory-flags").innerHTML = list
+      .slice(0, 8)
+      .map((n) => `<img src="${FLAG(n.a2)}" alt="${n.name}">`)
+      .join("");
+    $("victory-flags").classList.toggle("many", list.length > 2);
+  }
+
+  function showJointVictory(list) {
     state.phase = "over";
     clearFx();
-    setFocus([a.id, b.id]);
-    $("victory-flag").src = FLAG(a.a2);
-    $("victory-flag2").src = FLAG(b.a2);
-    $("victory-flag2").hidden = false;
-    $("victory-title").textContent = `${a.name} & ${b.name} 공동 승리!`;
-    $("victory-sub").textContent = `${state.turn}턴 만에 ${state.nations.size}개 나라를 함께 하나로 만들었어요 (승리 ${a.wins + b.wins}번)`;
-    addLog(`🏆 ${flagTag(a)} & ${flagTag(b)} 공동 승리!`);
+    setFocus(list.map((n) => n.id));
+    setVictoryFlags(list);
+    const team = teamOf(list[0].id);
+    const oneTeam = team && list.every((n) => teamOf(n.id) === team);
+    const names = list.map((n) => n.name).join(" & ");
+    $("victory-title").textContent = oneTeam ? `${team}팀 승리!` : `${names} 공동 승리!`;
+    const wins = list.reduce((sum, n) => sum + n.wins, 0);
+    $("victory-sub").textContent =
+      (oneTeam ? `${names} · ` : "") +
+      `${state.turn}턴 만에 ${state.nations.size}개 나라를 함께 하나로 만들었어요 (승리 ${wins}번)`;
+    addLog(`🏆 ${oneTeam ? `${team}팀 ` : ""}${list.map(flagTag).join(" & ")} ${oneTeam ? "승리" : "공동 승리"}!`);
     $("victory").hidden = false;
     SOUND.sfx.victory();
-    zoomToNations([a.id, b.id], 1200);
+    zoomToNations(list.map((n) => n.id), 1200);
   }
 
   function showVictory(n) {
     state.phase = "over";
     clearFx();
     setFocus([]);
-    $("victory-flag2").hidden = true;
-    $("victory-flag").src = FLAG(n.a2);
+    setVictoryFlags([n]);
     $("victory-title").textContent = `${n.name} 세계 통일!`;
     $("victory-sub").textContent = `${state.turn}턴 만에 ${state.nations.size}개 나라를 하나로 만들었어요 (승리 ${n.wins}번)`;
     $("victory").hidden = false;
@@ -1026,8 +1096,23 @@
     renderContinentButtons();
     const n = state.selected.size;
     $("selected-count").textContent = `${n}개 나라 선택`;
-    $("btn-start").disabled = n < 2;
-    $("btn-start").textContent = n < 2 ? "나라를 2개 이상 골라요" : `⚔️ ${n}개 나라로 시작!`;
+    const sides = sideCount([...state.selected]);
+    const teamProblem = n >= 2 && sides < 2;
+    $("btn-start").disabled = n < 2 || teamProblem;
+    $("btn-start").textContent =
+      n < 2 ? "나라를 2개 이상 골라요" : teamProblem ? "팀이 2개 이상 있어야 해요" : `⚔️ ${n}개 나라로 시작!`;
+    $("team-box").hidden = n < 2;
+    $("team-mode").checked = state.teamMode;
+    $("team-tools").hidden = !state.teamMode;
+    if (state.teamMode) {
+      const counts = Array.from({ length: MAX_TEAMS }, (_, i) =>
+        [...state.selected].filter((id) => teamOf(id) === i + 1).length
+      );
+      const solo = [...state.selected].filter((id) => !teamOf(id)).length;
+      $("team-note").innerHTML =
+        counts.map((c, i) => (c ? `${teamBadge(i + 1)} ${c}개` : "")).filter(Boolean).join(" · ") +
+        (solo ? ` · 팀 없음 ${solo}개` : "");
+    } else $("team-note").textContent = "";
     $("rank-title").textContent = `참여하는 나라 (${n})`;
     $("ranking").innerHTML = n
       ? [...state.selected]
@@ -1037,7 +1122,16 @@
             (t) =>
               `<li><img class="flag-sm" src="${FLAG(t.a2)}" alt=""><span class="name">${t.name}</span>` +
               `<label class="rate"><input type="number" min="0" max="100" step="5" inputmode="numeric" ` +
-              `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률">%</label></li>`
+              `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률">%</label>` +
+              (state.teamMode
+                ? `<select class="team-sel t${teamOf(t.id)}" data-team-id="${t.id}" aria-label="${t.name} 팀">` +
+                  `<option value="0">팀 없음</option>` +
+                  Array.from({ length: MAX_TEAMS }, (_, i) => i + 1)
+                    .map((k) => `<option value="${k}"${teamOf(t.id) === k ? " selected" : ""}>${k}팀</option>`)
+                    .join("") +
+                  `</select>`
+                : "") +
+              `</li>`
           )
           .join("")
       : `<li class="muted">대륙을 고르거나 지도를 눌러요</li>`;
@@ -1102,13 +1196,13 @@
   }
 
   function startGame() {
-    if (state.selected.size < 2) return;
+    if (state.selected.size < 2 || sideCount([...state.selected]) < 2) return;
     const token = ++state.runId;
     state.phase = "game";
     state.paused = false;
     state.turn = 0;
     state.alliances = [];
-    state.lastWasAlliance = false;
+    state.allianceStreak = 0;
     state.finalShown = false;
     $("final-duel").hidden = true;
     document.body.classList.remove("final-mode");
@@ -1116,7 +1210,10 @@
     state.owner.clear();
     for (const id of state.selected) {
       const t = territories.get(id);
-      state.nations.set(id, { id, a2: t.a2, name: t.name, wins: 0, alive: true, rate: rateOf(id) });
+      state.nations.set(id, {
+        id, a2: t.a2, name: t.name, wins: 0, alive: true, rate: rateOf(id),
+        team: state.teamMode ? state.teams.get(id) || 0 : 0,
+      });
       state.owner.set(id, id);
       lookAt(id, null);
     }
@@ -1190,6 +1287,29 @@
     bindSound();
     $("btn-start").onclick = startGame;
     $("btn-ally-add").onclick = addStartAlliance;
+    $("team-mode").onchange = (e) => {
+      state.teamMode = e.target.checked;
+      if (state.teamMode && ![...state.selected].some((id) => state.teams.get(id))) {
+        autoTeams(); // 처음 켜면 2팀으로 자동으로 나눠요
+        return;
+      }
+      saveTeams();
+      refreshSetup();
+    };
+    $("btn-team-auto").onclick = autoTeams;
+    $("btn-team-clear").onclick = () => {
+      for (const id of state.selected) state.teams.delete(id);
+      saveTeams();
+      refreshSetup();
+    };
+    $("ranking").addEventListener("change", (e) => {
+      const sel = e.target.closest("select[data-team-id]");
+      if (!sel || state.phase !== "setup") return;
+      const v = Number(sel.value);
+      v ? state.teams.set(sel.dataset.teamId, v) : state.teams.delete(sel.dataset.teamId);
+      saveTeams();
+      refreshSetup();
+    });
     $("ally-list").addEventListener("click", (e) => {
       const btn = e.target.closest(".ally-del");
       if (btn) removeStartAlliance(Number(btn.dataset.i));
