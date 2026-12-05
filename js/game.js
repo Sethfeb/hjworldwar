@@ -63,6 +63,7 @@
     ...loadTeams(), // teamMode: 팀전 켜짐, teams: 나라 id → 팀 번호(1~4)
     nations: new Map(), // id → { id, a2, name, wins, alive }
     owner: new Map(), // 땅 id → 주인 나라 id
+    split: new Map(), // 남북한이 반씩 나눠 가진 땅 id → { N: 왼쪽(북한 쪽) 주인, S: 오른쪽(대한민국 쪽) 주인 } (owner는 S)
     alliances: [], // [[a, b], ...]
     allianceStreak: 0, // 동맹이 연속으로 나온 횟수
     finalShown: false, // 결승전 안내를 이미 보여줬는지
@@ -610,13 +611,32 @@
   function paintEmpires() {
     const groups = new Map();
     for (const [tid, owner] of state.owner) {
+      if (state.split.has(tid)) continue; // 반반 땅은 따로 그려요
       if (!groups.has(owner)) groups.set(owner, []);
       groups.get(owner).push(tid);
     }
+    const a2Of = (owner) => state.nations.get(owner)?.a2 || territories.get(owner).a2;
     const data = [];
     for (const [owner, tids] of groups) {
-      const a2 = state.nations.get(owner)?.a2 || territories.get(owner).a2;
-      empireParts(tids).forEach((part, i) => data.push({ key: `${owner}-${i}`, owner, a2, ...part }));
+      empireParts(tids).forEach((part, i) => data.push({ key: `${owner}-${i}`, owner, a2: a2Of(owner), ...part }));
+    }
+    // 반반 땅: 같은 모양을 왼쪽/오른쪽 반쪽만 보이게 잘라서 각자 국기로
+    for (const [tid, sides] of state.split) {
+      const t = territories.get(tid);
+      const [[x0, y0], [x1, y1]] = clampBounds(path.bounds(t.feature));
+      const mid = (x0 + x1) / 2;
+      for (const side of ["N", "S"]) {
+        // N = 왼쪽 반(북한), S = 오른쪽 반(대한민국)
+        const owner = sides[side];
+        const bounds = side === "N" ? [[x0, y0], [mid, y1]] : [[mid, y0], [x1, y1]];
+        const clipId = `half-${tid}-${side}`;
+        if (defs.select(`#${clipId}`).empty()) {
+          defs.append("clipPath").attr("id", clipId).append("rect")
+            .attr("x", bounds[0][0] - (side === "N" ? 1 : 0)).attr("y", y0 - 1)
+            .attr("width", bounds[1][0] - bounds[0][0] + 1).attr("height", y1 - y0 + 2);
+        }
+        data.push({ key: `h-${tid}-${side}-${owner}`, owner, a2: a2Of(owner), d: path(t.feature), bounds, half: clipId });
+      }
     }
     const sel = gRoot.selectAll("path.empire").data(data, (d) => d.key);
     sel.exit().each((d) => defs.select(`#emp-${d.key}`).remove()).remove();
@@ -637,7 +657,7 @@
           .attr("width", Math.max(1, x1 - x0)).attr("height", Math.max(1, y1 - y0));
         setFlag(pat.select("image"), d.bounds, d.a2);
       })
-      .attr("clip-path", (d) => (d.over ? "url(#era-clip)" : null))
+      .attr("clip-path", (d) => (d.over ? "url(#era-clip)" : d.half ? `url(#${d.half})` : null))
       .each(function (d) {
         (d.over ? gOver : gEmpire).node().appendChild(this);
       });
@@ -1130,6 +1150,7 @@
         const partner = state.nations.get(pair[0] === w.id ? pair[1] : pair[0]);
         if (!partner || partner.alive) continue;
         partner.alive = true;
+        state.split.delete(partner.id);
         state.owner.set(partner.id, partner.id); // 원래 땅을 돌려받아요
         out.push(partner);
         addLog(`✨ ${flagTag(partner)} 부활! ${flagTag(w)}와(과) 함께 우승해요`);
@@ -1300,6 +1321,7 @@
       n = { id: tid, a2: t.a2, name: t.name, wins: 0, alive: true, rate: rateOf(tid), team: 0, boost: 0 };
       state.nations.set(tid, n);
     }
+    state.split.delete(tid);
     state.owner.set(tid, tid);
     if (aliveNations().length > 2) state.finalShown = false;
     paint(t);
@@ -1352,9 +1374,44 @@
     lookAt(actor.id, null);
   }
 
+  // 남북한 중 한 나라가 이기고 다른 한 나라도 살아 있으면, 진 나라 땅은 왼쪽(북한)·오른쪽(대한민국)으로 반반
+  function koreaSplitPartner(winnerId) {
+    const pair = FIXED_ALLIANCES.find((p) => p.includes(winnerId));
+    if (!pair) return null;
+    const other = state.nations.get(pair[0] === winnerId ? pair[1] : pair[0]);
+    return other && other.alive ? other.id : null;
+  }
+
+  function setSplit(tid, N, S) {
+    if (N === S) {
+      state.split.delete(tid);
+      state.owner.set(tid, S);
+    } else {
+      state.split.set(tid, { N, S });
+      state.owner.set(tid, S);
+    }
+  }
+
   function conquer(winner, loser) {
     const lost = landsOf(loser.id);
-    for (const tid of lost) state.owner.set(tid, winner.id);
+    const partner = koreaSplitPartner(winner.id);
+    const north = winner.id === NORTH_KOREA_ID ? winner.id : partner;
+    const south = winner.id === KOREA_ID ? winner.id : partner;
+    for (const tid of lost) {
+      const sp = state.split.get(tid);
+      if (sp) setSplit(tid, sp.N === loser.id ? winner.id : sp.N, sp.S === loser.id ? winner.id : sp.S);
+      else if (partner) setSplit(tid, north, south);
+      else state.owner.set(tid, winner.id);
+    }
+    // 진 나라가 왼쪽 반만 가진 땅도 넘어가요
+    for (const [tid, sp] of [...state.split]) {
+      if (sp.N === loser.id) setSplit(tid, winner.id, sp.S);
+    }
+    // 전쟁 기록 다음에 보이게 조금 뒤에 적어요
+    if (partner) {
+      const msg = `✂️ ${flagTag(loser)} 땅을 ${flagTag(state.nations.get(NORTH_KOREA_ID))}(왼쪽)와 ${flagTag(state.nations.get(KOREA_ID))}(오른쪽)가 반반 나눠 가져요`;
+      queueMicrotask(() => addLog(msg));
+    }
     loser.alive = false;
     winner.wins++;
     state.alliances = state.alliances.filter(([a, b]) => a !== loser.id && b !== loser.id);
@@ -1492,6 +1549,7 @@
   function refreshSetup() {
     updateEraShape();
     state.owner.clear();
+    state.split.clear();
     for (const id of state.selected) state.owner.set(id, id);
     for (const [land, owner] of activeClaims()) state.owner.set(land, owner);
     paintAll();
@@ -1564,7 +1622,9 @@
     else if (!t.playable) text += " (참여 안 함)";
     else if (state.phase !== "setup") {
       const owner = state.owner.get(t.id);
-      if (!owner) text += " (참여 안 함)";
+      const sp = state.split.get(t.id);
+      if (sp) text += ` → 왼쪽 ${state.nations.get(sp.N).name} · 오른쪽 ${state.nations.get(sp.S).name} 땅`;
+      else if (!owner) text += " (참여 안 함)";
       else if (owner !== t.id) text += ` → ${state.nations.get(owner).name} 땅`;
     } else if (!state.selected.has(t.id)) text += " (누르면 참여)";
     tooltip.textContent = text;
@@ -1614,6 +1674,7 @@
     document.body.classList.remove("final-mode");
     state.nations.clear();
     state.owner.clear();
+    state.split.clear();
     for (const id of state.selected) {
       const t = territories.get(id);
       state.nations.set(id, {
