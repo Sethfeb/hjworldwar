@@ -363,6 +363,13 @@
   // ───────────────────────── 지도 만들기 ─────────────────────────
   function buildMap() {
     const features = topojson.feature(WORLD, WORLD.objects.countries).features;
+    // 제주도·울릉도·독도를 대한민국 모양에 붙여요
+    const krFeature = features.find((f) => f.id === KOREA_ID);
+    if (krFeature) {
+      const g = krFeature.geometry;
+      const polys = g.type === "MultiPolygon" ? g.coordinates : [g.coordinates];
+      krFeature.geometry = { type: "MultiPolygon", coordinates: [...polys, ...islandPolys()] };
+    }
 
     const rect = mapArea.getBoundingClientRect();
     W = Math.max(320, Math.round(rect.width));
@@ -440,7 +447,8 @@
     eraRemnant = gLand.insert("path", ":first-child").attr("class", "land idle")
       .attr("d", kr ? kr.el.attr("d") : null).attr("display", "none").style("pointer-events", "none");
     defs.append("clipPath").attr("id", "era-clip").append("path")
-      .attr("d", path(topojson.merge(WORLD, ERA_CLIP_IDS.map((id) => geomById.get(id)).filter(Boolean))));
+      .attr("d", path(topojson.merge(WORLD, ERA_CLIP_IDS.map((id) => geomById.get(id)).filter(Boolean))) +
+        path({ type: "MultiPolygon", coordinates: islandPolys() }));
 
     zoom = d3
       .zoom()
@@ -454,6 +462,22 @@
     svg.call(zoom).on("dblclick.zoom", null);
 
     $("loading").hidden = true;
+  }
+
+  const ERA_ISLANDS = ["silla", "goryeo", "joseon", "daehanjeguk"];
+
+  // 섬 타원 모양 (d3가 안쪽으로 보게 시계 방향으로)
+  function islandPolys() {
+    return KOREA_ISLANDS.map(({ c, r }) => {
+      const ring = [];
+      for (let i = 0; i <= 24; i++) {
+        const a = (-i / 24) * 2 * Math.PI;
+        ring.push([c[0] + r[0] * Math.cos(a), c[1] + r[1] * Math.sin(a)]);
+      }
+      const f = { type: "Polygon", coordinates: [ring] };
+      if (d3.geoArea(f) > 2 * Math.PI) ring.reverse();
+      return [ring];
+    });
   }
 
   // 화면 위아래 밖으로 나간 부분은 빼고 생각해요 (국기 위치·확대용)
@@ -570,6 +594,12 @@
         const f = { type: "Feature", geometry: { type: "Polygon", coordinates: coords } };
         return { d: path(f), bounds: clampBounds(path.bounds(f)) };
       });
+      if (tids.includes(KOREA_ID) && !useEra) {
+        for (const coords of islandPolys()) {
+          const f = { type: "Feature", geometry: { type: "Polygon", coordinates: coords } };
+          parts.push({ d: path(f), bounds: clampBounds(path.bounds(f)) });
+        }
+      }
       if (useEra) parts.push({ d: path(eraFeature), bounds: clampBounds(path.bounds(eraFeature)), over: true });
       if (empireCache.size > 500) empireCache.clear();
       empireCache.set(key, parts);
@@ -624,9 +654,12 @@
     if (!t.orig) t.orig = { d: t.el.attr("d"), anchor: t.anchor, bounds: t.bounds, size: t.size };
     empireCache.clear();
     if (want) {
-      let f = { type: "Feature", era: want, geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] } };
+      const main = [[...ring, ring[0]]];
       // d3는 시계 방향 고리만 안쪽으로 봐요: 반대면 뒤집어요
-      if (d3.geoArea(f) > 2 * Math.PI) f.geometry.coordinates[0].reverse();
+      if (d3.geoArea({ type: "Polygon", coordinates: main }) > 2 * Math.PI) main[0].reverse();
+      // 울릉도·독도·제주도까지 다스린 시대는 섬도 같이
+      const polys = ERA_ISLANDS.includes(want) ? [main, ...islandPolys()] : [main];
+      const f = { type: "Feature", era: want, geometry: { type: "MultiPolygon", coordinates: polys } };
       eraFeature = f;
       t.el.attr("d", path(f)).attr("clip-path", "url(#era-clip)").raise();
       t.anchor = path.centroid(f);
