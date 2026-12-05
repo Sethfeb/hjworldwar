@@ -31,7 +31,8 @@
   let path;
   let zoom;
   let currentK = 1;
-  let gRoot, gLand, gEyes, gFx, defs;
+  let gRoot, gEmpire, gLand, gEyes, gFx, defs;
+  const geomById = new Map(); // 땅 id → 지도 데이터 조각 (국경 합치기용)
 
   // 지도 조각 하나하나 (id → 정보)
   const territories = new Map();
@@ -185,16 +186,21 @@
     H = Math.max(240, Math.round(rect.height));
     svg.attr("viewBox", `0 0 ${W} ${H}`);
 
+    // 날짜변경선을 동경 169도 서쪽으로 옮겨서 러시아 동쪽 끝(추코트카)이 왼쪽으로 튀어나오지 않게 해요
     const projection = d3
       .geoMercator()
+      .rotate([-11, 0])
       .fitExtent([[10, 10], [W - 10, H - 10]], { type: "FeatureCollection", features });
     path = d3.geoPath(projection);
 
     defs = svg.append("defs");
     gRoot = svg.append("g");
+    gEmpire = gRoot.append("g").attr("class", "empires");
     gLand = gRoot.append("g");
     gEyes = gRoot.append("g");
     gFx = gRoot.append("g");
+
+    for (const geo of WORLD.objects.countries.geometries) if (geo.id) geomById.set(geo.id, geo);
 
     for (const f of features) {
       const info = f.id && COUNTRIES[f.id];
@@ -213,25 +219,10 @@
       };
       territories.set(t.id, t);
 
-      if (t.playable) {
-        // 나라 모양 안에 국기를 그리는 무늬
-        const w = Math.max(1, b[1][0] - b[0][0]);
-        const h = Math.max(1, b[1][1] - b[0][1]);
-        const pat = defs
-          .append("pattern")
-          .attr("id", `pat-${t.id}`)
-          .attr("patternUnits", "userSpaceOnUse")
-          .attr("x", b[0][0])
-          .attr("y", b[0][1])
-          .attr("width", w)
-          .attr("height", h);
-        t.flagImage = pat.append("image").attr("preserveAspectRatio", "none");
-        setFlag(t, t.a2);
-      }
-
       t.el = gLand
         .append("path")
         .attr("class", "land idle")
+        .attr("data-id", t.id)
         .attr("d", path(f))
         .classed("pickable", t.playable)
         .on("click", () => onLandClick(t))
@@ -273,8 +264,8 @@
   // 나라 모양에 국기 그리기.
   // 국기를 나라 모양 비율에 맞춰 최대 MAX_STRETCH배까지 늘리고, 그래도 남는 부분만 잘라요.
   // (그냥 꽉 채우면 러시아처럼 길쭉한 나라는 국기 위아래가 잘려서 가운데 줄만 보여요)
-  function setFlag(t, a2) {
-    const [[x0, y0], [x1, y1]] = t.bounds;
+  function setFlag(img, bounds, a2) {
+    const [[x0, y0], [x1, y1]] = bounds;
     const w = Math.max(1, x1 - x0);
     const h = Math.max(1, y1 - y0);
     const fa = FLAG_ASPECT[a2] || 1.5;
@@ -285,7 +276,7 @@
       ih = h;
       iw = h * ia;
     }
-    t.flagImage
+    img
       .attr("x", (w - iw) / 2)
       .attr("y", (h - ih) / 2)
       .attr("width", iw)
@@ -331,12 +322,6 @@
     const ownerId = state.owner.get(t.id);
     const playing = Boolean(ownerId);
     t.el.classed("idle", !playing).classed("playing", playing);
-    if (playing) {
-      setFlag(t, state.nations.get(ownerId)?.a2 || territories.get(ownerId).a2);
-      t.el.attr("fill", `url(#pat-${t.id})`);
-    } else {
-      t.el.attr("fill", null);
-    }
     // 눈은 살아 있는 나라의 원래 땅에만
     const nation = state.nations.get(t.id);
     const showEyes = state.phase === "setup" ? state.selected.has(t.id) : Boolean(nation && nation.alive);
@@ -345,6 +330,60 @@
 
   function paintAll() {
     for (const t of territories.values()) paint(t);
+    paintEmpires();
+  }
+
+  // 한 나라가 가진 땅을 하나로 합쳐 그려요: 맞닿은 땅 사이 국경선은 사라지고,
+  // 떨어져 있는 덩어리마다 국기를 그 덩어리 가운데에 그려요
+  const empireCache = new Map(); // 땅 목록 → [{ d, bounds }, ...]
+  function empireParts(tids) {
+    const key = [...tids].sort().join(",");
+    let parts = empireCache.get(key);
+    if (!parts) {
+      const merged = topojson.merge(WORLD, tids.map((id) => geomById.get(id)).filter(Boolean));
+      const polys = merged.type === "MultiPolygon" ? merged.coordinates : [merged.coordinates];
+      parts = polys.map((coords) => {
+        const f = { type: "Feature", geometry: { type: "Polygon", coordinates: coords } };
+        return { d: path(f), bounds: path.bounds(f) };
+      });
+      if (empireCache.size > 500) empireCache.clear();
+      empireCache.set(key, parts);
+    }
+    return parts;
+  }
+
+  function paintEmpires() {
+    const groups = new Map();
+    for (const [tid, owner] of state.owner) {
+      if (!groups.has(owner)) groups.set(owner, []);
+      groups.get(owner).push(tid);
+    }
+    const data = [];
+    for (const [owner, tids] of groups) {
+      const a2 = state.nations.get(owner)?.a2 || territories.get(owner).a2;
+      empireParts(tids).forEach((part, i) => data.push({ key: `${owner}-${i}`, owner, a2, ...part }));
+    }
+    const sel = gEmpire.selectAll("path.empire").data(data, (d) => d.key);
+    sel.exit().each((d) => defs.select(`#emp-${d.key}`).remove()).remove();
+    sel
+      .enter()
+      .append("path")
+      .attr("class", "empire")
+      .each((d) => {
+        defs.append("pattern").attr("id", `emp-${d.key}`).attr("patternUnits", "userSpaceOnUse")
+          .append("image").attr("preserveAspectRatio", "none");
+      })
+      .merge(sel)
+      .attr("d", (d) => d.d)
+      .attr("fill", (d) => `url(#emp-${d.key})`)
+      .classed("focus", (d) => focusSet.has(d.owner))
+      .each((d) => {
+        const [[x0, y0], [x1, y1]] = d.bounds;
+        const pat = defs.select(`#emp-${d.key}`)
+          .attr("x", x0).attr("y", y0)
+          .attr("width", Math.max(1, x1 - x0)).attr("height", Math.max(1, y1 - y0));
+        setFlag(pat.select("image"), d.bounds, d.a2);
+      });
   }
 
   // ───────────────────────── 화면 이동 ─────────────────────────
@@ -395,11 +434,10 @@
       .catch(() => {});
   }
 
+  let focusSet = new Set();
   function setFocus(nids) {
-    const set = new Set(nids);
-    for (const t of territories.values()) {
-      t.el.classed("focus", set.has(state.owner.get(t.id)));
-    }
+    focusSet = new Set(nids);
+    gEmpire.selectAll("path.empire").classed("focus", (d) => focusSet.has(d.owner));
   }
 
   // ───────────────────────── 룰렛 ─────────────────────────
@@ -736,14 +774,21 @@
     $("final-duel").hidden = true;
   }
 
+  // 서로 공격하지 않는 나라끼리(남북한)만 남으면 둘 다 승리
+  function isJointWin() {
+    const alive = aliveNations();
+    return alive.length === 2 && isFixedPair([alive[0].id, alive[1].id]);
+  }
+
   async function runGame(token) {
     const step = makeStep(token);
     try {
       await step(zoomToNations(aliveNations().map((n) => n.id), 900));
-      while (aliveNations().length > 1) {
+      while (aliveNations().length > 1 && !isJointWin()) {
         await playTurn(step);
       }
-      showVictory(aliveNations()[0]);
+      const left = aliveNations();
+      left.length === 2 ? showJointVictory(left[0], left[1]) : showVictory(left[0]);
     } catch (err) {
       if (err !== ABORT) throw err;
     }
@@ -811,7 +856,9 @@
     // 4-b) 전쟁: 화살표로 상대 정하기
     state.lastWasAlliance = false;
     await step(zoomToNations(alive.map((n) => n.id), 900));
-    const targetId = await step(spinArrow(actor.id, others.map((n) => n.id)));
+    // 남북한은 서로 공격하지 않아요
+    const targets = others.filter((n) => !isFixedPair([actor.id, n.id]));
+    const targetId = await step(spinArrow(actor.id, targets.map((n) => n.id)));
     const target = state.nations.get(targetId);
     drawLine(actor.id, target.id, "battle-line");
     SOUND.sfx.war();
@@ -873,6 +920,7 @@
     }
     setTimeout(() => {
       for (const tid of lost) paint(territories.get(tid));
+      paintEmpires();
     }, 300);
     setTimeout(() => {
       for (const tid of lost) territories.get(tid).el.classed("flash", false);
@@ -915,10 +963,26 @@
     $("log").prepend(li);
   }
 
+  function showJointVictory(a, b) {
+    state.phase = "over";
+    clearFx();
+    setFocus([a.id, b.id]);
+    $("victory-flag").src = FLAG(a.a2);
+    $("victory-flag2").src = FLAG(b.a2);
+    $("victory-flag2").hidden = false;
+    $("victory-title").textContent = `${a.name} & ${b.name} 공동 승리!`;
+    $("victory-sub").textContent = `${state.turn}턴 만에 ${state.nations.size}개 나라를 함께 하나로 만들었어요 (승리 ${a.wins + b.wins}번)`;
+    addLog(`🏆 ${flagTag(a)} & ${flagTag(b)} 공동 승리!`);
+    $("victory").hidden = false;
+    SOUND.sfx.victory();
+    zoomToNations([a.id, b.id], 1200);
+  }
+
   function showVictory(n) {
     state.phase = "over";
     clearFx();
     setFocus([]);
+    $("victory-flag2").hidden = true;
     $("victory-flag").src = FLAG(n.a2);
     $("victory-title").textContent = `${n.name} 세계 통일!`;
     $("victory-sub").textContent = `${state.turn}턴 만에 ${state.nations.size}개 나라를 하나로 만들었어요 (승리 ${n.wins}번)`;

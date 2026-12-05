@@ -178,14 +178,17 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   transition: opacity 0.3s;
 }
 .land.idle { fill: var(--idle); }
-.land.playing { stroke: #33415c; stroke-width: 0.8; }
+/* 참가 중인 땅은 투명하게: 아래의 합친 땅(.empire)이 국기와 바깥 국경선을 그려요 */
+.land.playing { fill: transparent; stroke: none; pointer-events: all; }
+.empire { stroke: #33415c; stroke-width: 0.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none; }
+.empire.focus { stroke: #ff3b30; stroke-width: 2.2; }
 .setup-mode .land.pickable { cursor: pointer; }
 .setup-mode .land.pickable:hover { opacity: 0.8; }
 .land.flash { animation: flash 0.6s ease-in-out 2; }
 @keyframes flash {
   50% { opacity: 0.15; }
 }
-.land.focus { stroke: #ff3b30; stroke-width: 2.2; }
+.land.flash.playing { fill: rgba(255, 255, 255, 0.85); }
 
 .eyes { pointer-events: none; transition: opacity 0.5s, transform 0.5s; }
 .eyes .white { fill: #fff; stroke: #1f2a44; vector-effect: non-scaling-stroke; stroke-width: 0.8; }
@@ -284,7 +287,8 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   max-width: 90vw;
 }
 .trophy { font-size: 56px; }
-#victory-flag { height: 90px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); margin: 8px 0; }
+.victory-flags { display: flex; gap: 12px; justify-content: center; }
+#victory-flag, #victory-flag2 { height: 90px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); margin: 8px 0; }
 .victory-card h2 { margin: 8px 0; font-size: 28px; }
 .victory-buttons { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
 
