@@ -346,12 +346,18 @@
       .append("g")
       .attr("class", "eyes gone")
       .attr("transform", `translate(${t.anchor[0]},${t.anchor[1]})`);
+    // 눈 깜빡이기: 나라마다 빠르기와 시작 시점이 달라요
+    const lids = g
+      .append("g")
+      .attr("class", "blink")
+      .style("animation-duration", `${(2.5 + Math.random() * 5).toFixed(2)}s`)
+      .style("animation-delay", `${(-Math.random() * 7).toFixed(2)}s`);
     const pupils = [];
     for (const side of [-1, 1]) {
       const cx = side * r * 1.15;
-      g.append("circle").attr("class", "white").attr("cx", cx).attr("cy", 0).attr("r", r);
+      lids.append("circle").attr("class", "white").attr("cx", cx).attr("cy", 0).attr("r", r);
       pupils.push(
-        g.append("circle").attr("class", "pupil").attr("cx", cx).attr("cy", 0).attr("r", r * 0.5).datum(cx)
+        lids.append("circle").attr("class", "pupil").attr("cx", cx).attr("cy", 0).attr("r", r * 0.5).datum(cx)
       );
     }
     return { g, pupils, r };
@@ -1111,11 +1117,25 @@
     }
   }
 
+  // 분야별 TOP 10 버튼: 누르면 그 10개 나라로 바꿔요
+  function renderTop10() {
+    const box = $("top10-buttons");
+    const sameSet = (ids) => ids.length === state.selected.size && ids.every((id) => state.selected.has(id));
+    const active = TOP10.find((g) => sameSet(g.ids));
+    box.innerHTML = TOP10.map(
+      (g) => `<button class="top10-btn${g === active ? " on" : ""}" data-top="${g.key}">${g.label}</button>`
+    ).join("");
+    $("top10-src").textContent = active
+      ? `${active.label}: ${active.ids.map((id) => territories.get(id).name).join(", ")} (자료: ${active.src})`
+      : "";
+  }
+
   function refreshSetup() {
     state.owner.clear();
     for (const id of state.selected) state.owner.set(id, id);
     paintAll();
     renderContinentButtons();
+    renderTop10();
     const n = state.selected.size;
     $("selected-count").textContent = `${n}개 나라 선택`;
     const sides = sideCount([...state.selected]);
@@ -1309,6 +1329,14 @@
     bindSound();
     $("btn-start").onclick = startGame;
     $("btn-ally-add").onclick = addStartAlliance;
+    $("top10-buttons").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-top]");
+      if (!btn) return;
+      const g = TOP10.find((x) => x.key === btn.dataset.top);
+      state.selected = new Set(g.ids.filter((id) => territories.get(id)?.playable));
+      refreshSetup();
+      zoomToNations([...state.selected], 900);
+    });
     $("team-mode").onchange = (e) => {
       state.teamMode = e.target.checked;
       if (state.teamMode && ![...state.selected].some((id) => state.teams.get(id))) {

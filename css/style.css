@@ -107,6 +107,12 @@ body { display: flex; flex-direction: column; }
 .continent-btn.on { border-color: var(--primary); background: #fff1ec; }
 .continent-btn.partial { border-color: #ffb8a6; border-style: dashed; }
 .continent-btn.all { grid-column: span 2; text-align: center; }
+.top10 { margin-top: 12px; }
+.top10 h3 { margin: 0 0 6px; font-size: 13px; color: var(--ink); }
+.top10-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.top10-btn { border: 2px solid #dbe2ee; background: #f6f8fc; border-radius: 999px; padding: 5px 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.top10-btn.on { border-color: var(--primary); background: #fff1ec; }
+.top10-src { color: var(--muted); font-size: 11px; margin-top: 4px; min-height: 0; }
 .hint { color: var(--muted); font-size: 13px; margin: 12px 0 8px; }
 .selected-row { display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
 .field { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
@@ -203,6 +209,12 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
 .land.flash.playing { fill: rgba(255, 255, 255, 0.85); }
 
 .eyes { pointer-events: none; transition: opacity 0.5s, transform 0.5s; }
+.eyes .blink { transform-box: fill-box; transform-origin: center; animation-name: blink; animation-iteration-count: infinite; animation-timing-function: linear; }
+@keyframes blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.08); }
+}
+@media (prefers-reduced-motion: reduce) { .eyes .blink { animation: none; } }
 .eyes .white { fill: #fff; stroke: #1f2a44; vector-effect: non-scaling-stroke; stroke-width: 0.8; }
 .eyes .pupil { fill: #1f2a44; }
 .eyes.gone { opacity: 0; }
