@@ -8,7 +8,7 @@
   const ABORT = new Error("aborted");
 
   const WAR_CHANCE = 0.9; // 전쟁 90 : 동맹 10
-  const KOREA_WIN = 0.8; // 대한민국 승률
+  const KOREA_WIN = 0.99; // 대한민국 승률
   const WIN_BONUS = 0.04; // 승리 1번당 승률 +4%p
   const MIN_P = 0.3;
   const MAX_P = 0.7;
@@ -657,7 +657,7 @@
     const pct = (x) => `${Math.round(x * 100)}%`;
     const note =
       actor.id === KOREA_ID || target.id === KOREA_ID
-        ? "🇰🇷 대한민국은 80% 확률로 이겨요!"
+        ? "🇰🇷 대한민국은 99% 확률로 이겨요!"
         : actor.wins !== target.wins
           ? "많이 이긴 나라가 조금 더 유리해요"
           : "50 : 50 승부!";
