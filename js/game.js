@@ -8,10 +8,11 @@
   const ABORT = new Error("aborted");
 
   const WAR_CHANCE = 0.9; // 전쟁 90 : 동맹 10
-  const KOREA_WIN = 0.99; // 대한민국 승률
+  const DEFAULT_RATE = 50; // 나라별 기본 승률(%)
+  const KOREA_RATE = 99; // 대한민국 기본 승률(%)
   const WIN_BONUS = 0.04; // 승리 1번당 승률 +4%p
-  const MIN_P = 0.3;
-  const MAX_P = 0.7;
+  const MAX_BONUS = 0.2; // 승리 보너스는 최대 +20%p까지
+  const RATES_KEY = "hjworldwar.rates"; // 브라우저에 승률 저장
 
   const MAX_STRETCH = 3; // 국기를 나라 모양에 맞춰 늘릴 수 있는 최대 배율
 
@@ -37,6 +38,7 @@
   const state = {
     phase: "setup", // setup | game | over
     selected: new Set(), // 참여하는 나라 id
+    rates: loadRates(), // 나라 id → 사용자가 정한 승률(%)
     nations: new Map(), // id → { id, a2, name, wins, alive }
     owner: new Map(), // 땅 id → 주인 나라 id
     alliances: [], // [[a, b], ...]
@@ -47,6 +49,40 @@
     runId: 0,
     resumers: [],
   };
+
+  // ───────────────────────── 나라별 승률 ─────────────────────────
+  function loadRates() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(RATES_KEY) || "{}");
+      return new Map(Object.entries(saved).filter(([, v]) => Number.isFinite(v)));
+    } catch {
+      return new Map();
+    }
+  }
+
+  function saveRates() {
+    try {
+      localStorage.setItem(RATES_KEY, JSON.stringify(Object.fromEntries(state.rates)));
+    } catch {
+      /* 저장이 안 돼도 게임은 계속 */
+    }
+  }
+
+  function defaultRate(id) {
+    return id === KOREA_ID ? KOREA_RATE : DEFAULT_RATE;
+  }
+
+  function rateOf(id) {
+    return state.rates.has(id) ? state.rates.get(id) : defaultRate(id);
+  }
+
+  function setRate(id, value) {
+    const v = Math.round(Math.min(100, Math.max(0, Number(value))));
+    if (!Number.isFinite(v) || v === defaultRate(id)) state.rates.delete(id);
+    else state.rates.set(id, v);
+    saveRates();
+    return rateOf(id);
+  }
 
   // ───────────────────────── 지도 만들기 ─────────────────────────
   function buildMap() {
@@ -546,11 +582,20 @@
     }));
   }
 
+  // 지금 승률 = 정한 승률 + 이긴 횟수 보너스(1번당 +4%p, 최대 +20%p), 0~100%
+  function powerOf(n) {
+    const bonus = Math.min(MAX_BONUS, WIN_BONUS * n.wins);
+    return Math.min(1, Math.max(0, n.rate / 100 + bonus));
+  }
+
+  // 두 나라 승률을 맞붙이기: 승률은 "50% 나라와 싸울 때 이길 확률"이에요.
+  // 50 vs 50 → 50:50, 99 vs 50 → 99:1, 99 vs 99 → 50:50, 80 vs 60 → 73:27
   function winChance(a, b) {
-    if (a.id === KOREA_ID) return KOREA_WIN;
-    if (b.id === KOREA_ID) return 1 - KOREA_WIN;
-    const p = 0.5 + WIN_BONUS * (a.wins - b.wins);
-    return Math.min(MAX_P, Math.max(MIN_P, p));
+    const pa = powerOf(a);
+    const pb = powerOf(b);
+    const x = pa * (1 - pb);
+    const y = pb * (1 - pa);
+    return x + y === 0 ? 0.5 : x / (x + y);
   }
 
   function flagTag(n) {
@@ -656,11 +701,12 @@
     const p = winChance(actor, target);
     const pct = (x) => `${Math.round(x * 100)}%`;
     const note =
-      actor.id === KOREA_ID || target.id === KOREA_ID
-        ? "🇰🇷 대한민국은 99% 확률로 이겨요!"
-        : actor.wins !== target.wins
-          ? "많이 이긴 나라가 조금 더 유리해요"
-          : "50 : 50 승부!";
+      Math.abs(p - 0.5) < 0.005
+        ? "50 : 50 승부!"
+        : actor.rate !== target.rate
+          ? `정한 승률 ${actor.rate}% vs ${target.rate}%` +
+            (actor.wins || target.wins ? " (+ 이긴 횟수 보너스)" : "")
+          : "많이 이긴 나라가 조금 더 유리해요";
     const allyNote = isAllied(actor.id, target.id) ? " (동맹국끼리 전쟁!)" : "";
     const bi = await step(
       spinWheel(
@@ -724,7 +770,7 @@
         ({ n, lands }, i) =>
           `<li class="${n.alive ? "" : "out"}"><span class="num">${i + 1}</span>` +
           `<img class="flag-sm" src="${FLAG(n.a2)}" alt=""><span class="name">${n.name}</span>` +
-          `<span class="stat">땅 ${lands} · 승 ${n.wins}</span></li>`
+          `<span class="stat">땅 ${lands} · 승 ${n.wins} · ${Math.round(powerOf(n) * 100)}%</span></li>`
       )
       .join("");
     $("alliances").innerHTML = state.alliances.length
@@ -793,9 +839,22 @@
       ? [...state.selected]
           .map((id) => territories.get(id))
           .sort((a, b) => a.name.localeCompare(b.name, "ko"))
-          .map((t) => `<li><img class="flag-sm" src="${FLAG(t.a2)}" alt=""><span class="name">${t.name}</span></li>`)
+          .map(
+            (t) =>
+              `<li><img class="flag-sm" src="${FLAG(t.a2)}" alt=""><span class="name">${t.name}</span>` +
+              `<label class="rate"><input type="number" min="0" max="100" step="5" inputmode="numeric" ` +
+              `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률">%</label></li>`
+          )
           .join("")
       : `<li class="muted">대륙을 고르거나 지도를 눌러요</li>`;
+    $("rate-tools").hidden = n === 0;
+  }
+
+  function onRateInput(e) {
+    const input = e.target.closest("input[data-id]");
+    if (!input || state.phase !== "setup" || input.value === "") return;
+    const v = setRate(input.dataset.id, input.value);
+    if (e.type === "change") input.value = v;
   }
 
   function onLandClick(t) {
@@ -857,7 +916,7 @@
     state.owner.clear();
     for (const id of state.selected) {
       const t = territories.get(id);
-      state.nations.set(id, { id, a2: t.a2, name: t.name, wins: 0, alive: true });
+      state.nations.set(id, { id, a2: t.a2, name: t.name, wins: 0, alive: true, rate: rateOf(id) });
       state.owner.set(id, id);
       lookAt(id, null);
     }
@@ -869,6 +928,7 @@
     $("card-alliances").hidden = false;
     $("card-log").hidden = false;
     $("rank-title").textContent = "순위";
+    $("rate-tools").hidden = true;
     $("hud").hidden = false;
     $("btn-pause").textContent = "⏸ 일시정지";
     $("log").innerHTML = "";
@@ -894,6 +954,19 @@
   // ───────────────────────── 버튼 연결 ─────────────────────────
   function bindUi() {
     $("btn-start").onclick = startGame;
+    $("ranking").addEventListener("input", onRateInput);
+    $("ranking").addEventListener("change", onRateInput);
+    $("btn-rates-reset").onclick = () => {
+      for (const id of state.selected) state.rates.delete(id);
+      saveRates();
+      refreshSetup();
+    };
+    $("btn-rates-all").onclick = () => {
+      const v = prompt("고른 나라 모두의 승률을 몇 %로 할까요? (0~100)", String(DEFAULT_RATE));
+      if (v === null || v.trim() === "" || !Number.isFinite(Number(v))) return;
+      for (const id of state.selected) setRate(id, v);
+      refreshSetup();
+    };
     $("btn-clear").onclick = () => {
       state.selected.clear();
       refreshSetup();

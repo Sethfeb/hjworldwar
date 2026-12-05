@@ -222,7 +222,7 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
 /* 오른쪽 정보 */
 .ranking, .alliances, .log { list-style: none; margin: 0; padding: 0; font-size: 14px; }
 .ranking { max-height: 230px; overflow: auto; }
-.setup-mode .ranking { max-height: calc(100vh - 170px); }
+.setup-mode .ranking { max-height: calc(100vh - 210px); }
 .ranking li, .alliances li, .log li {
   display: flex;
   align-items: center;
@@ -233,6 +233,20 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
 .ranking .num { width: 18px; color: var(--muted); font-weight: 700; }
 .ranking .name { flex: 1; font-weight: 700; }
 .ranking .stat { color: var(--muted); font-size: 12px; }
+.ranking .rate { display: flex; align-items: center; gap: 2px; color: var(--muted); font-size: 12px; }
+.ranking .rate input {
+  width: 52px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: right;
+  padding: 2px 4px;
+  border: 1px solid #cdd5e3;
+  border-radius: 6px;
+}
+.rate-tools { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; font-weight: 700; }
+.rate-tools span { flex: 1; }
 .ranking li.out { opacity: 0.4; text-decoration: line-through; }
 .alliances { max-height: 120px; overflow: auto; }
 .log { flex: 1; overflow: auto; }
