@@ -472,10 +472,12 @@
         if (cur !== last) {
           last = cur;
           setTicker(segs[cur]);
+          SOUND.sfx.tick();
         }
         if (p < 1) requestAnimationFrame(frame);
         else {
           setTicker(segs[idx], true);
+          SOUND.sfx.pick();
           resolve(idx);
         }
       }
@@ -541,11 +543,13 @@
           lastId = showId;
           const n = state.nations.get(showId);
           setTicker({ a2: n.a2, label: n.name });
+          SOUND.sfx.tick();
         }
         if (p < 1) requestAnimationFrame(frame);
         else {
           const n = state.nations.get(targetId);
           setTicker({ a2: n.a2, label: n.name }, true);
+          SOUND.sfx.pick();
           resolve(targetId);
         }
       }
@@ -672,6 +676,7 @@
       state.lastWasAlliance = true;
       if (!isAllied(actor.id, ally.id)) state.alliances.push([actor.id, ally.id]);
       drawLine(actor.id, ally.id, "ally-line");
+      SOUND.sfx.alliance();
       setFocus([actor.id, ally.id]);
       lookAt(actor.id, anchorOf(ally.id));
       lookAt(ally.id, anchorOf(actor.id));
@@ -691,6 +696,7 @@
     const targetId = await step(spinArrow(actor.id, others.map((n) => n.id)));
     const target = state.nations.get(targetId);
     drawLine(actor.id, target.id, "battle-line");
+    SOUND.sfx.war();
     lookAt(actor.id, anchorOf(target.id));
     lookAt(target.id, anchorOf(actor.id));
     setFocus([actor.id, target.id]);
@@ -724,6 +730,7 @@
 
     // 6) 진 나라 땅을 이긴 나라 국기로
     conquer(winner, loser);
+    SOUND.sfx.conquer();
     $("stage-note").textContent = `${winner.name} 승리! ${loser.name}의 땅이 ${winner.name} 땅이 됐어요`;
     addLog(
       `⚔️ ${flagTag(actor)} → ${flagTag(target)}${allyNote}<br>🏳️ ${flagTag(winner)} 승리, ${flagTag(loser)} 탈락`
@@ -794,6 +801,7 @@
     $("victory-title").textContent = `${n.name} 세계 통일!`;
     $("victory-sub").textContent = `${state.turn}턴 만에 ${state.nations.size}개 나라를 하나로 만들었어요 (승리 ${n.wins}번)`;
     $("victory").hidden = false;
+    SOUND.sfx.victory();
     zoomToNations([n.id], 1200);
   }
 
@@ -952,7 +960,38 @@
   }
 
   // ───────────────────────── 버튼 연결 ─────────────────────────
+  function renderSoundButtons() {
+    $("btn-sfx").textContent = SOUND.prefs.sfx ? "🔊 효과음" : "🔇 효과음";
+    $("btn-bgm").textContent = SOUND.prefs.bgm ? "🎵 배경음" : "🎵 배경음 꺼짐";
+    $("btn-sfx").classList.toggle("off", !SOUND.prefs.sfx);
+    $("btn-bgm").classList.toggle("off", !SOUND.prefs.bgm);
+  }
+
+  function bindSound() {
+    // 처음 누를 때 소리를 켜요 (브라우저 규칙)
+    const unlock = () => {
+      if (SOUND.unlock() && SOUND.prefs.bgm) SOUND.startBgm();
+    };
+    document.addEventListener("pointerdown", unlock, true);
+    document.addEventListener("keydown", unlock, true);
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("button, .continent-btn")) SOUND.sfx.click();
+    });
+    $("btn-sfx").onclick = () => {
+      SOUND.setSfx(!SOUND.prefs.sfx);
+      renderSoundButtons();
+    };
+    $("btn-bgm").onclick = () => {
+      const on = !SOUND.prefs.bgm;
+      SOUND.setBgm(on);
+      on ? SOUND.startBgm() : SOUND.stopBgm();
+      renderSoundButtons();
+    };
+    renderSoundButtons();
+  }
+
   function bindUi() {
+    bindSound();
     $("btn-start").onclick = startGame;
     $("ranking").addEventListener("input", onRateInput);
     $("ranking").addEventListener("change", onRateInput);
