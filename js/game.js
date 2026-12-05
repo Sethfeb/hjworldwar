@@ -36,6 +36,7 @@
   let currentK = 1;
   let gRoot, gEmpire, gLand, gEyes, gFx, defs;
   const geomById = new Map(); // 땅 id → 지도 데이터 조각 (국경 합치기용)
+  let featureById = new Map(); // 지도 데이터에 없는 땅 id → 직접 만든 모양
 
   // 지도 조각 하나하나 (id → 정보)
   const territories = new Map();
@@ -232,9 +233,9 @@
 
   // ───────────────────────── 지도 만들기 ─────────────────────────
   function buildMap() {
-    const features = topojson
-      .feature(WORLD, WORLD.objects.countries)
-      .features.filter((f) => f.id !== "010"); // 남극 제외
+    const features = topojson.feature(WORLD, WORLD.objects.countries).features;
+    // 북극은 땅이 아니라 바다 얼음이라 지도 데이터에 없어서, 얼음 모양을 직접 만들어 넣어요
+    features.push(northPoleFeature());
 
     const rect = mapArea.getBoundingClientRect();
     W = Math.max(320, Math.round(rect.width));
@@ -245,7 +246,14 @@
     const projection = d3
       .geoMercator()
       .rotate([-11, 0])
-      .fitExtent([[10, 10], [W - 10, H - 10]], { type: "FeatureCollection", features });
+      // 남극은 너무 커서, 남위 70도까지만 화면에 맞추고 나머지는 아래로 잘려요
+      .fitExtent([[10, 10], [W - 10, H - 10]], {
+        type: "FeatureCollection",
+        features: [
+          ...features.filter((f) => f.id !== "010"),
+          { type: "Feature", geometry: { type: "LineString", coordinates: [[-100, -70], [0, -70], [100, -70]] } },
+        ],
+      });
     path = d3.geoPath(projection);
 
     defs = svg.append("defs");
@@ -256,27 +264,34 @@
     gFx = gRoot.append("g");
 
     for (const geo of WORLD.objects.countries.geometries) if (geo.id) geomById.set(geo.id, geo);
+    const extraFeatures = new Map(); // 지도 데이터에 없는 땅(북극)
+    for (const f of features) if (!geomById.has(f.id)) extraFeatures.set(f.id, f);
+    featureById = extraFeatures;
 
     for (const f of features) {
       const info = f.id && COUNTRIES[f.id];
       const main = largestPart(f);
-      const b = path.bounds(main);
+      const b = clampBounds(path.bounds(main));
+      let anchor = path.centroid(main);
+      // 화면 밖(남극 깊은 곳)에 눈이 가지 않게 보이는 부분 가운데로
+      if (!(anchor[1] < H - 4)) anchor = [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2];
       const t = {
         id: f.id || `x-${f.properties.name}`,
         feature: f,
         playable: Boolean(info),
         a2: info ? info[0] : null,
-        name: info ? info[1] : f.properties.name,
+        name: info ? info[1] : POLAR[f.id] || f.properties.name,
+        polar: Boolean(POLAR[f.id]),
         cont: info ? info[2] : null,
         bounds: b,
-        anchor: path.centroid(main),
+        anchor,
         size: Math.sqrt(Math.abs(path.area(main))),
       };
       territories.set(t.id, t);
 
       t.el = gLand
         .append("path")
-        .attr("class", "land idle")
+        .attr("class", `land idle${POLAR[f.id] ? " polar" : ""}`)
         .attr("data-id", t.id)
         .attr("d", path(f))
         .classed("pickable", t.playable)
@@ -299,6 +314,25 @@
     svg.call(zoom).on("dblclick.zoom", null);
 
     $("loading").hidden = true;
+  }
+
+  // 북극 얼음: 북위 84도쯤을 한 바퀴 돌고, 땅이 없는 태평양 쪽 북극해는 79도까지 내려와요
+  function northPoleFeature() {
+    const ring = [];
+    for (let lon = 180; lon >= -180; lon -= 4) {
+      const pacific = lon >= 112 || lon <= -138;
+      const edge = lon >= 104 || lon <= -130; // 부드럽게 이어지는 구간
+      let lat = pacific ? 79.6 : edge ? 82 : 84.2;
+      lat += Math.sin(lon * 0.35) * 0.35;
+      ring.push([lon, lat]);
+    }
+    ring[ring.length - 1] = ring[0];
+    return { type: "Feature", id: NORTH_POLE_ID, properties: { name: "North Pole" }, geometry: { type: "Polygon", coordinates: [ring] } };
+  }
+
+  // 화면 위아래 밖으로 나간 부분은 빼고 생각해요 (국기 위치·확대용)
+  function clampBounds([[x0, y0], [x1, y1]]) {
+    return [[x0, Math.max(0, y0)], [x1, Math.min(H, y1)]];
   }
 
   function largestPart(f) {
@@ -402,10 +436,11 @@
     let parts = empireCache.get(key);
     if (!parts) {
       const merged = topojson.merge(WORLD, tids.map((id) => geomById.get(id)).filter(Boolean));
-      const polys = merged.type === "MultiPolygon" ? merged.coordinates : [merged.coordinates];
+      const polys = merged.type === "MultiPolygon" ? merged.coordinates : merged.coordinates.length ? [merged.coordinates] : [];
+      for (const id of tids) if (featureById.has(id)) polys.push(featureById.get(id).geometry.coordinates);
       parts = polys.map((coords) => {
         const f = { type: "Feature", geometry: { type: "Polygon", coordinates: coords } };
-        return { d: path(f), bounds: path.bounds(f) };
+        return { d: path(f), bounds: clampBounds(path.bounds(f)) };
       });
       if (empireCache.size > 500) empireCache.clear();
       empireCache.set(key, parts);
@@ -484,6 +519,61 @@
   function zoomToNations(nids, ms) {
     const lands = nids.flatMap(landsOf);
     return zoomToBounds(boundsOf(lands.length ? lands : [...state.selected]), ms);
+  }
+
+  // 나라 찾기: 이름을 넣으면 그 나라로 확대하고 반짝여요
+  function fillSearchList() {
+    $("search-list").innerHTML = [...territories.values()]
+      .map((t) => t.name)
+      .sort((a, b) => a.localeCompare(b, "ko"))
+      .map((n) => `<option value="${n}"></option>`)
+      .join("");
+  }
+
+  function findTerritory(q) {
+    const norm = (s) => s.replace(/\s+/g, "").toLowerCase();
+    const k = norm(q);
+    if (!k) return null;
+    const all = [...territories.values()];
+    const ALIAS = { 한국: "410", 남한: "410", 코리아: "410", 조선: "408", 영국: "826", 호주: "036", 터키: "792" };
+    if (ALIAS[k]) return territories.get(ALIAS[k]);
+    return (
+      all.find((t) => norm(t.name) === k) ||
+      all.find((t) => norm(t.name).startsWith(k)) ||
+      all.find((t) => norm(t.name).includes(k) || norm(t.feature.properties.name || "").includes(k)) ||
+      null
+    );
+  }
+
+  let searchTimer = null;
+  function searchCountry(e) {
+    e.preventDefault();
+    const note = $("search-note");
+    const t = findTerritory($("search-input").value);
+    clearTimeout(searchTimer);
+    if (!t) {
+      note.textContent = "그런 나라를 못 찾았어요";
+      note.hidden = false;
+      searchTimer = setTimeout(() => (note.hidden = true), 2000);
+      return;
+    }
+    const owner = state.owner.get(t.id);
+    let text = t.name;
+    if (t.polar) text += " (대륙)";
+    else if (!t.playable) text += " (게임에 없는 땅)";
+    else if (state.phase !== "setup" && owner && owner !== t.id) text += ` → 지금은 ${state.nations.get(owner).name} 땅`;
+    else if (state.phase === "setup") text += state.selected.has(t.id) ? " (참여 중)" : " (눌러서 참여)";
+    note.textContent = text;
+    note.hidden = false;
+    $("search-input").value = t.name;
+    zoomToBounds(t.bounds, 900 * state.speed);
+    t.el.classed("found", false);
+    void t.el.node().getBoundingClientRect();
+    t.el.classed("found", true);
+    searchTimer = setTimeout(() => {
+      note.hidden = true;
+      t.el.classed("found", false);
+    }, 2600);
   }
 
   function zoomHome(ms = 800) {
@@ -1197,7 +1287,8 @@
   function showTooltip(e, t) {
     const rect = mapArea.getBoundingClientRect();
     let text = t.name;
-    if (!t.playable) text += " (참여 안 함)";
+    if (t.polar) text += " (대륙)";
+    else if (!t.playable) text += " (참여 안 함)";
     else if (state.phase !== "setup") {
       const owner = state.owner.get(t.id);
       if (!owner) text += " (참여 안 함)";
@@ -1328,6 +1419,10 @@
   function bindUi() {
     bindSound();
     $("btn-start").onclick = startGame;
+    fillSearchList();
+    $("map-search").addEventListener("submit", searchCountry);
+    $("search-input").addEventListener("change", () => $("map-search").requestSubmit());
+    $("btn-zoom-home").onclick = () => zoomHome();
     $("btn-ally-add").onclick = addStartAlliance;
     $("top10-buttons").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-top]");

@@ -104,6 +104,13 @@
     <!-- 가운데: 지도 -->
     <section class="map-area">
       <svg id="map" role="img" aria-label="세계지도"></svg>
+      <form class="map-search" id="map-search" autocomplete="off">
+        <input id="search-input" list="search-list" placeholder="🔍 나라 찾기" aria-label="나라 찾기" />
+        <datalist id="search-list"></datalist>
+        <button class="btn small" type="submit">찾기</button>
+        <button class="btn small ghost" type="button" id="btn-zoom-home" title="세계 전체 보기">🌍</button>
+      </form>
+      <div class="search-note" id="search-note" hidden></div>
       <div class="tooltip" id="tooltip" hidden></div>
       <div class="loading" id="loading">지도를 불러오는 중…</div>
     </section>

@@ -196,6 +196,7 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   transition: opacity 0.3s;
 }
 .land.idle { fill: var(--idle); }
+.land.idle.polar { fill: #ffffff; stroke: #cfe3f1; } /* 남극·북극(대륙)은 흰색 */
 /* 참가 중인 땅은 투명하게: 아래의 합친 땅(.empire)이 국기와 바깥 국경선을 그려요 */
 .land.playing { fill: transparent; stroke: none; pointer-events: all; }
 .empire { stroke: #33415c; stroke-width: 0.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none; }
@@ -236,6 +237,41 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   vector-effect: non-scaling-stroke;
 }
 
+.map-search {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  gap: 6px;
+  z-index: 3;
+  max-width: calc(100% - 20px);
+}
+.map-search input {
+  width: 180px;
+  min-width: 0;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 10px;
+  border: 1px solid #cdd5e3;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.95);
+}
+.map-search .btn { background: rgba(255, 255, 255, 0.95); }
+.search-note {
+  position: absolute;
+  top: 50px;
+  left: 10px;
+  z-index: 3;
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+.land.found { animation: found 0.5s ease-in-out 4; }
+.empire.found { stroke: #ffd93d; stroke-width: 3; }
+@keyframes found { 50% { fill: rgba(255, 217, 61, 0.85); } }
 .tooltip {
   position: absolute;
   pointer-events: none;
