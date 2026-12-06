@@ -24,6 +24,7 @@
   const RATES_KEY = "hjworldwar.rates"; // 브라우저에 승률 저장
   const ALLY_KEY = "hjworldwar.startAlliances"; // 브라우저에 시작 동맹 저장
   const CLAIM_KEY = "hjworldwar.claims"; // 브라우저에 미리 차지한 땅 저장
+  const NO_ATK_KEY = "hjworldwar.noAllyAttack"; // 동맹국 공격 금지 나라들
   const ERA_KEY = "hjworldwar.koreaEra"; // 브라우저에 대한민국 시대 저장
   const TEAM_KEY = "hjworldwar.teams"; // 브라우저에 팀전 설정 저장
   const MAX_TEAMS = 4;
@@ -60,6 +61,7 @@
     rates: loadRates(), // 나라 id → 사용자가 정한 승률(%)
     startAlliances: loadStartAlliances(), // 시작할 때 맺어 둘 동맹 [[a, b], ...]
     claims: loadClaims(), // 미리 차지한 땅 [[땅, 주인], ...]
+    noAllyAttack: loadNoAtk(), // 동맹국은 공격하지 않는 나라 id들
     ...loadTeams(), // teamMode: 팀전 켜짐, teams: 나라 id → 팀 번호(1~4)
     nations: new Map(), // id → { id, a2, name, wins, alive }
     owner: new Map(), // 땅 id → 주인 나라 id
@@ -228,6 +230,32 @@
     state.startAlliances = state.startAlliances.filter((p) => !samePair(p, pair));
     saveStartAlliances();
     renderStartAlliances();
+  }
+
+  // ───────────────────────── 동맹국 공격 가능/금지 ─────────────────────────
+  function loadNoAtk() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(NO_ATK_KEY) || "[]");
+      return new Set(Array.isArray(saved) ? saved : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function toggleNoAtk(id) {
+    state.noAllyAttack.has(id) ? state.noAllyAttack.delete(id) : state.noAllyAttack.add(id);
+    try {
+      localStorage.setItem(NO_ATK_KEY, JSON.stringify([...state.noAllyAttack]));
+    } catch {
+      /* 저장이 안 돼도 게임은 계속 */
+    }
+  }
+
+  // actor가 공격할 수 있는 나라들 (같은 팀·남북한은 언제나 안 되고, 동맹 공격 금지 나라는 동맹국도 안 돼요)
+  function warTargets(actor) {
+    return aliveNations().filter(
+      (n) => n.id !== actor.id && !friendly(actor.id, n.id) && !(state.noAllyAttack.has(actor.id) && isAllied(actor.id, n.id))
+    );
   }
 
   // ───────────────────────── 대한민국 시대 ─────────────────────────
@@ -1209,9 +1237,10 @@
   }
 
   // 서로 싸우지 않는 나라끼리(같은 팀, 남북한)만 남으면 다 같이 승리
+  // 아무도 서로 공격할 수 없으면(같은 팀·남북한·동맹 공격 금지) 남은 나라가 다 같이 승리
   function isJointWin() {
     const alive = aliveNations();
-    return alive.length > 1 && allFriendly(alive);
+    return alive.length > 1 && (allFriendly(alive) || alive.every((n) => !warTargets(n).length));
   }
 
   async function runGame(token) {
@@ -1257,7 +1286,10 @@
     // 이미 동맹인 나라와는 다시 동맹할 수 없어요
     const allyPool = alive.filter((n) => n.id !== actor.id && !isAllied(actor.id, n.id) && !isFixedPair([actor.id, n.id]));
     const noAlly = forcedWar || !allyPool.length;
-    const acts = ACTIONS.filter((x) => !(noAlly && x.key === "ally") && !(x.key === "free" && !colonies.length));
+    const noWar = !warTargets(actor).length;
+    const acts = ACTIONS.filter(
+      (x) => !(noAlly && x.key === "ally") && !(x.key === "free" && !colonies.length) && !(noWar && x.key === "war")
+    );
     const total = acts.reduce((sum, x) => sum + x.weight, 0);
     const kindSegs = acts.map((x) => ({ ...x, sub: `${Math.round((x.weight / total) * 100)}%` }));
     const notes = [];
@@ -1265,6 +1297,7 @@
     else if (state.allianceStreak) notes.push(`지금까지 동맹 연속 ${state.allianceStreak}번 (최대 ${MAX_ALLIANCE_STREAK}번)`);
     else if (!allyPool.length) notes.push("모든 나라와 이미 동맹이라 동맹은 없어요");
     if (!colonies.length) notes.push("식민지가 없어서 풀어주기는 없어요");
+    if (noWar) notes.push("공격할 수 있는 나라가 없어서 전쟁은 없어요");
     const ki = await step(spinWheel(`${actor.name}: 무엇이 나올까?`, kindSegs, notes.join(" · ")));
     const kind = acts[ki].key;
     await step(wait(600));
@@ -1301,7 +1334,7 @@
     state.allianceStreak = 0;
     await step(zoomToNations(alive.map((n) => n.id), 900));
     // 같은 팀, 남북한은 서로 공격하지 않아요
-    const targets = others.filter((n) => !friendly(actor.id, n.id));
+    const targets = warTargets(actor);
     const targetId = await step(spinArrow(actor.id, targets.map((n) => n.id)));
     const target = state.nations.get(targetId);
     drawLine(actor.id, target.id, "battle-line");
@@ -1385,6 +1418,27 @@
     renderInfo();
     updateHud();
     await step(wait(1600));
+  }
+
+  // ✨ 탈락한 나라 부활: 원래 땅을 돌려받고 다시 참가해요 (승리 수·파워는 처음부터)
+  function reviveNation(id) {
+    const n = state.nations.get(id);
+    if (!n || n.alive || state.phase !== "game") return;
+    n.alive = true;
+    n.wins = 0;
+    n.boost = 0;
+    state.split.delete(id);
+    state.owner.set(id, id);
+    if (aliveNations().length > 2) state.finalShown = false;
+    const t = territories.get(id);
+    paint(t);
+    paintEmpires();
+    t.el.classed("flash", true);
+    setTimeout(() => t.el.classed("flash", false), 1000);
+    SOUND.sfx.alliance();
+    addLog(`✨ ${flagTag(n)} 부활! 원래 땅을 돌려받고 다시 참가해요`);
+    renderInfo();
+    updateHud();
   }
 
   function boostText(n) {
@@ -1499,7 +1553,11 @@
         ({ n, lands }, i) =>
           `<li class="${n.alive ? "" : "out"}"><span class="num">${i + 1}</span>` +
           `<img class="flag-sm" src="${FLAG(n.a2)}" alt=""><span class="name">${n.name}</span>${teamBadge(n.team)}` +
-          `<span class="stat">땅 ${lands} · 승 ${n.wins} · ${n.boost > 0 ? "💪" : n.boost < 0 ? "🔻" : ""}${Math.round(powerOf(n) * 100)}%</span></li>`
+          `<span class="stat">땅 ${lands} · 승 ${n.wins} · ${n.boost > 0 ? "💪" : n.boost < 0 ? "🔻" : ""}${Math.round(powerOf(n) * 100)}%</span>` +
+          (!n.alive && state.phase === "game"
+            ? `<button class="btn small revive-btn" data-revive="${n.id}" title="원래 땅을 돌려받고 다시 참가해요">✨ 부활</button>`
+            : "") +
+          `</li>`
       )
       .join("");
     $("alliances").innerHTML = state.alliances.length
@@ -1525,6 +1583,7 @@
 
   function showJointVictory(list) {
     state.phase = "over";
+    renderInfo(); // 부활 버튼 숨기기
     clearFx();
     setFocus(list.map((n) => n.id));
     setVictoryFlags(list);
@@ -1544,6 +1603,7 @@
 
   function showVictory(n) {
     state.phase = "over";
+    renderInfo(); // 부활 버튼 숨기기
     clearFx();
     setFocus([]);
     setVictoryFlags([n]);
@@ -1633,6 +1693,9 @@
               `<li><img class="flag-sm" src="${FLAG(t.a2)}" alt=""><span class="name">${t.name}</span>` +
               `<label class="rate"><input type="number" min="0" max="100" step="5" inputmode="numeric" ` +
               `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률">%</label>` +
+              (state.noAllyAttack.has(t.id)
+                ? `<button class="atk-btn no" data-atk="${t.id}" title="동맹국은 공격 안 해요 (눌러서 바꾸기)">🤝🚫</button>`
+                : `<button class="atk-btn" data-atk="${t.id}" title="동맹국도 공격할 수 있어요 (눌러서 바꾸기)">🤝⚔️</button>`) +
               (state.teamMode
                 ? `<select class="team-sel t${teamOf(t.id)}" data-team-id="${t.id}" aria-label="${t.name} 팀">` +
                   `<option value="0">팀 없음</option>` +
@@ -1836,6 +1899,14 @@
       saveTeams();
       refreshSetup();
     };
+    $("ranking").addEventListener("click", (e) => {
+      const rv = e.target.closest("button[data-revive]");
+      if (rv) return reviveNation(rv.dataset.revive);
+      const btn = e.target.closest("button[data-atk]");
+      if (!btn || state.phase !== "setup") return;
+      toggleNoAtk(btn.dataset.atk);
+      refreshSetup();
+    });
     $("ranking").addEventListener("change", (e) => {
       const sel = e.target.closest("select[data-team-id]");
       if (!sel || state.phase !== "setup") return;
