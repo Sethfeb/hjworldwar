@@ -252,11 +252,14 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   font: inherit;
   font-size: 14px;
   padding: 6px 10px;
-  border: 1px solid #cdd5e3;
+  border: 2px solid #1f2a44;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.95);
+  background: #fff;
+  color: #111;
+  font-weight: 700;
 }
-.map-search .btn { background: rgba(255, 255, 255, 0.95); }
+.map-search input::placeholder { color: #555; }
+.map-search .btn { background: #fff; color: #111; font-weight: 700; border: 2px solid #1f2a44; }
 .search-note {
   position: absolute;
   top: 50px;
@@ -264,14 +267,21 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   z-index: 3;
   background: var(--ink);
   color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 4px 10px;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 6px 12px;
   border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
-.land.found { animation: found 0.5s ease-in-out 4; }
+.land.found { animation: found 0.6s ease-in-out 6; }
 .empire.found { stroke: #ffd93d; stroke-width: 3; }
-@keyframes found { 50% { fill: rgba(255, 217, 61, 0.85); } }
+@keyframes found { 50% { fill: rgba(255, 200, 0, 1); } }
+/* 찾은 나라: 진한 빨강·노랑 테두리가 깜빡이고, 위에 핀과 이름표 */
+.found-outline { fill: none; stroke: #ff1e1e; stroke-width: 5; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none;
+  animation: found-line 0.6s ease-in-out 6 alternate; }
+.found-outline.inner { stroke: #ffd400; stroke-width: 2; }
+@keyframes found-line { from { opacity: 1; } to { opacity: 0.25; } }
+.found-pin text { font-weight: 900; fill: #fff; paint-order: stroke; stroke: #1f2a44; stroke-width: 5px; stroke-linejoin: round; }
 .tooltip {
   position: absolute;
   pointer-events: none;

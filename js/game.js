@@ -487,6 +487,7 @@
         gRoot.attr("transform", e.transform);
         currentK = e.transform.k;
         updateArrowTransform();
+        gRoot.selectAll(".found-pin").attr("transform", (d) => `translate(${d[0]},${d[1]}) scale(${1.6 / currentK})`);
       });
     svg.call(zoom).on("dblclick.zoom", null);
 
@@ -814,10 +815,23 @@
     t.el.classed("found", false);
     void t.el.node().getBoundingClientRect();
     t.el.classed("found", true);
+    // 진한 테두리 + 핀·이름표 (확대해도 같은 크기로 보여요)
+    gRoot.selectAll(".found-outline, .found-pin").remove();
+    for (const cls of ["found-outline", "found-outline inner"]) {
+      gRoot.append("path").attr("class", cls).attr("d", t.el.attr("d"));
+    }
+    const [[bx0, by0], [bx1]] = t.bounds;
+    const pinAt = [(bx0 + bx1) / 2, by0];
+    const pin = gRoot.append("g").attr("class", "found-pin").datum(pinAt)
+      .attr("transform", `translate(${pinAt[0]},${pinAt[1]}) scale(${1.6 / currentK})`);
+    pin.append("path").attr("d", "M0,0 L-11,-22 A13,13 0 1,1 11,-22 Z").attr("fill", "#ff1e1e").attr("stroke", "#fff").attr("stroke-width", 2.5);
+    pin.append("circle").attr("cy", -31).attr("r", 5).attr("fill", "#fff");
+    pin.append("text").attr("y", -52).attr("text-anchor", "middle").attr("font-size", 18).text(t.name);
     searchTimer = setTimeout(() => {
       note.hidden = true;
       t.el.classed("found", false);
-    }, 2600);
+      gRoot.selectAll(".found-outline, .found-pin").remove();
+    }, 4500);
   }
 
   function zoomHome(ms = 800) {
