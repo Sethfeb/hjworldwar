@@ -33,12 +33,61 @@
     <!-- 왼쪽: 설정 / 룰렛 -->
     <aside class="side left">
       <section class="card" id="setup">
+        <div class="start-top">
+          <button class="btn primary big" id="btn-start" disabled>⚔️ 시작!</button>
+        </div>
         <h2>대륙을 고르세요</h2>
         <div class="continents" id="continent-buttons"></div>
+        <div class="top10">
+          <h3>🏆 분야별 TOP 10 나라로 하기</h3>
+          <div class="top10-buttons" id="top10-buttons"></div>
+          <div class="top10-src" id="top10-src"></div>
+        </div>
         <p class="hint">지도에서 나라를 눌러 하나씩 넣거나 뺄 수도 있어요.</p>
         <div class="selected-row">
           <span id="selected-count">0개 나라 선택</span>
           <button class="btn small ghost" id="btn-clear">모두 빼기</button>
+        </div>
+        <div class="start-allies" id="start-allies" hidden>
+          <h3>🤝 시작 동맹 (골라도 되고 안 골라도 돼요)</h3>
+          <div class="ally-pick">
+            <select id="ally-a" aria-label="동맹 나라 1"></select>
+            <span>🤝</span>
+            <select id="ally-b" aria-label="동맹 나라 2"></select>
+            <button class="btn small" id="btn-ally-add">맺기</button>
+          </div>
+          <div class="ally-note" id="ally-note"></div>
+          <ul class="ally-list" id="ally-list"></ul>
+        </div>
+        <div class="start-allies" id="era-box" hidden>
+          <h3>🏯 대한민국 시대 고르기</h3>
+          <select id="korea-era" aria-label="대한민국 시대"></select>
+          <div class="ally-note" id="era-note"></div>
+        </div>
+        <div class="start-allies" id="claims-box" hidden>
+          <h3>🏳️ 미리 차지한 땅 (골라도 되고 안 골라도 돼요)</h3>
+          <div class="ally-pick">
+            <select id="claim-owner" aria-label="주인 나라"></select>
+            <span>👉</span>
+            <select id="claim-land" aria-label="차지할 땅"></select>
+            <button class="btn small" id="btn-claim-add">차지</button>
+          </div>
+          <div class="ally-note" id="claim-note"></div>
+          <ul class="ally-list" id="claim-list"></ul>
+        </div>
+        <div class="team-box" id="team-box" hidden>
+          <label class="team-toggle"><input type="checkbox" id="team-mode" /> 👥 팀전 (같은 팀끼리는 싸우지 않아요)</label>
+          <div class="team-tools" id="team-tools" hidden>
+            <select id="team-count" aria-label="팀 수">
+              <option value="2">2팀</option>
+              <option value="3">3팀</option>
+              <option value="4">4팀</option>
+            </select>
+            <button class="btn small" id="btn-team-auto">자동으로 나누기</button>
+            <button class="btn small ghost" id="btn-team-clear">팀 지우기</button>
+          </div>
+          <div class="team-note" id="team-note"></div>
+          <p class="hint team-hint">오른쪽 목록에서 나라마다 팀을 바꿀 수 있어요. 한 팀만 남으면 그 팀이 승리!</p>
         </div>
         <label class="field">
           속도
@@ -48,13 +97,15 @@
             <option value="4">아주 빠르게</option>
           </select>
         </label>
-        <button class="btn primary big" id="btn-start" disabled>⚔️ 시작!</button>
         <ul class="rules">
-          <li>룰렛으로 나라를 뽑고 <b>전쟁 90 : 동맹 10</b> 룰렛을 돌려요.</li>
+          <li>룰렛으로 나라를 뽑고 행동 룰렛을 돌려요: <b>⚔️ 전쟁 45 · 🤝 동맹 25 · 🕊️ 식민지 풀어주기 10 · 💪 내 나라 +20% 파워 10 · 🔻 다른 나라 -20% 파워 10</b>. 풀어준 식민지는 독립해서 다시 참가하고, 파워 다운은 화살표가 가리키는 나라가 약해져요.</li>
           <li>전쟁이면 화살표가 가리키는 나라와 싸워요. 오른쪽 목록에서 <b>나라별 승률</b>을 정할 수 있어요 (기본 50%, 🇰🇷 대한민국 99%).</li>
           <li>승률은 50% 나라와 싸울 때 이길 확률이에요. 같은 승률끼리는 50 : 50, 이길 때마다 4%p씩 올라가요 (최대 +20%p).</li>
-          <li>동맹은 연속으로 나오지 않고, 동맹국도 공격할 수 있어요.</li>
-          <li>진 나라 땅에는 이긴 나라 국기가 그려져요. 한 나라만 남으면 끝!</li>
+          <li>동맹은 연속 최대 5번까지 나올 수 있고, 이미 동맹인 나라와는 다시 동맹할 수 없어요. 한 나라가 두 나라와 동맹하면 그 두 나라도 서로 동맹이 돼요(동맹의 동맹은 동맹). 동맹국도 공격할 수 있지만, 오른쪽 목록에서 나라마다 <b>🤝🚫 동맹국 공격 금지</b>로 바꿀 수 있어요. 시작 전에 <b>시작 동맹</b>을 맺어 두거나, 어떤 나라가 다른 땅을 <b>미리 차지</b>하고 시작하게 할 수도 있어요. 🇰🇷 대한민국과 🇰🇵 북한은 둘 다 참가하면 언제나 동맹이고 서로 공격하지 않아요. 둘만 남으면 둘 다 승리! 둘 다 살아 있을 때 정복한 땅은 왼쪽은 북한, 오른쪽은 대한민국이 반반 가져요. 한 나라가 먼저 탈락해도 다른 나라가 우승하면 부활해서 같이 우승해요.</li>
+          <li>👥 <b>팀전</b>을 켜면 팀을 나눠 싸워요. 같은 팀끼리는 싸우지 않고, 한 팀만 남으면 그 팀 승리!</li>
+          <li>시작 전에 오른쪽 목록에서 나라 이름(✏️)을 누르면 <b>이름을 마음대로 바꿀 수 있어요</b>. ↩️를 누르거나 빈 칸으로 두면 원래 이름으로 돌아가요. 🎨를 누르면 국기 대신 고른 <b>색</b>으로 땅을 칠하고, 🏳️로 국기로 되돌려요.</li>
+          <li>게임 중에 오른쪽 순위에서 탈락한 나라의 <b>✨ 부활</b>을 누르면 원래 땅을 돌려받고 다시 참가해요.</li>
+          <li>진 나라 땅에는 이긴 나라 국기가 그려져요. 나라 2개가 남으면 <b>FINAL DUEL</b>(결승전)! 한 나라만 남으면 끝!</li>
           <li>🔊 효과음과 🎵 배경음은 위쪽 버튼으로 켜고 끌 수 있어요.</li>
         </ul>
       </section>
@@ -73,6 +124,13 @@
     <!-- 가운데: 지도 -->
     <section class="map-area">
       <svg id="map" role="img" aria-label="세계지도"></svg>
+      <form class="map-search" id="map-search" autocomplete="off">
+        <input id="search-input" list="search-list" placeholder="🔍 나라 찾기" aria-label="나라 찾기" />
+        <datalist id="search-list"></datalist>
+        <button class="btn small" type="submit">찾기</button>
+        <button class="btn small ghost" type="button" id="btn-zoom-home" title="세계 전체 보기">🌍</button>
+      </form>
+      <div class="search-note" id="search-note" hidden></div>
       <div class="tooltip" id="tooltip" hidden></div>
       <div class="loading" id="loading">지도를 불러오는 중…</div>
     </section>
@@ -85,6 +143,9 @@
           <span>나라별 승률</span>
           <button class="btn small ghost" id="btn-rates-all">모두 같게</button>
           <button class="btn small ghost" id="btn-rates-reset">기본값</button>
+          <button class="btn small ghost" id="btn-names-reset" hidden>↩️ 이름 모두 되돌리기</button>
+          <button class="btn small ghost" id="btn-colors-reset" hidden>🏳️ 색 모두 되돌리기</button>
+          <div class="atk-help">🤝⚔️ 동맹국도 공격 · 🤝🚫 동맹국은 공격 금지 (눌러서 바꿔요)</div>
         </div>
         <ol class="ranking" id="ranking"></ol>
       </section>
@@ -99,10 +160,22 @@
     </aside>
   </main>
 
+  <div class="final-duel" id="final-duel" hidden aria-live="assertive">
+    <div class="final-card">
+      <div class="final-title">FINAL DUEL</div>
+      <div class="final-sub">🏆 결승전</div>
+      <div class="final-vs">
+        <div class="final-side"><img id="final-a-flag" alt="" /><b id="final-a-name"></b></div>
+        <div class="vs">VS</div>
+        <div class="final-side"><img id="final-b-flag" alt="" /><b id="final-b-name"></b></div>
+      </div>
+    </div>
+  </div>
+
   <div class="overlay" id="victory" hidden>
     <div class="victory-card">
       <div class="trophy">🏆</div>
-      <img id="victory-flag" alt="" />
+      <div class="victory-flags" id="victory-flags"></div>
       <h2 id="victory-title"></h2>
       <p id="victory-sub"></p>
       <div class="victory-buttons">

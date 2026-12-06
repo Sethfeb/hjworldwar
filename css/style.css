@@ -107,10 +107,37 @@ body { display: flex; flex-direction: column; }
 .continent-btn.on { border-color: var(--primary); background: #fff1ec; }
 .continent-btn.partial { border-color: #ffb8a6; border-style: dashed; }
 .continent-btn.all { grid-column: span 2; text-align: center; }
+.top10 { margin-top: 12px; }
+.top10 h3 { margin: 0 0 6px; font-size: 13px; color: var(--ink); }
+.top10-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.top10-btn { border: 2px solid #dbe2ee; background: #f6f8fc; border-radius: 999px; padding: 5px 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.top10-btn.on { border-color: var(--primary); background: #fff1ec; }
+.top10-src { color: var(--muted); font-size: 11px; margin-top: 4px; min-height: 0; }
 .hint { color: var(--muted); font-size: 13px; margin: 12px 0 8px; }
 .selected-row { display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
 .field { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
 select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid #cdd5e3; }
+.start-allies { margin-top: 12px; padding: 10px; border: 1px dashed #cdd5e3; border-radius: 10px; }
+.start-allies h3 { margin: 0 0 8px; font-size: 13px; color: var(--ink); }
+.ally-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.ally-pick select { width: 100%; font-size: 13px; }
+.ally-note { color: var(--primary-dark); font-size: 12px; min-height: 0; margin-top: 4px; }
+.ally-list { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; max-height: 130px; overflow: auto; }
+.ally-list li { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
+.ally-list .ally-lock { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.ally-list .ally-del, .ally-list .claim-del { margin-left: auto; padding: 2px 8px; }
+.team-box { margin-top: 10px; padding: 10px; border: 1px dashed #cdd5e3; border-radius: 10px; font-size: 13px; }
+.team-toggle { display: flex; align-items: center; gap: 6px; font-weight: 700; cursor: pointer; }
+.team-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.team-note { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.team-hint { margin: 6px 0 0; font-size: 12px; }
+.team-badge { font-size: 11px; font-weight: 800; color: #fff; padding: 1px 6px; border-radius: 999px; background: #999; white-space: nowrap; }
+.team-badge.t1, .team-sel.t1 { background: #ff6b4a; }
+.team-badge.t2, .team-sel.t2 { background: #3d8bfd; }
+.team-badge.t3, .team-sel.t3 { background: #2fb36d; }
+.team-badge.t4, .team-sel.t4 { background: #9b72cf; }
+.team-sel { font-size: 12px; padding: 2px 4px; border-radius: 6px; }
+.team-sel.t1, .team-sel.t2, .team-sel.t3, .team-sel.t4 { color: #fff; font-weight: 700; border-color: transparent; }
 .rules { margin: 14px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); line-height: 1.55; }
 
 /* 룰렛 */
@@ -169,16 +196,26 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   transition: opacity 0.3s;
 }
 .land.idle { fill: var(--idle); }
-.land.playing { stroke: #33415c; stroke-width: 0.8; }
+.land.idle.polar { fill: #ffffff; stroke: #cfe3f1; } /* 남극·북극(대륙)은 흰색 */
+/* 참가 중인 땅은 투명하게: 아래의 합친 땅(.empire)이 국기와 바깥 국경선을 그려요 */
+.land.playing { fill: transparent; stroke: none; pointer-events: all; }
+.empire { stroke: #33415c; stroke-width: 0.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none; }
+.empire.focus { stroke: #ff3b30; stroke-width: 2.2; }
 .setup-mode .land.pickable { cursor: pointer; }
 .setup-mode .land.pickable:hover { opacity: 0.8; }
 .land.flash { animation: flash 0.6s ease-in-out 2; }
 @keyframes flash {
   50% { opacity: 0.15; }
 }
-.land.focus { stroke: #ff3b30; stroke-width: 2.2; }
+.land.flash.playing { fill: rgba(255, 255, 255, 0.85); }
 
 .eyes { pointer-events: none; transition: opacity 0.5s, transform 0.5s; }
+.eyes .blink { transform-box: fill-box; transform-origin: center; animation-name: blink; animation-iteration-count: infinite; animation-timing-function: linear; }
+@keyframes blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.08); }
+}
+@media (prefers-reduced-motion: reduce) { .eyes .blink { animation: none; } }
 .eyes .white { fill: #fff; stroke: #1f2a44; vector-effect: non-scaling-stroke; stroke-width: 0.8; }
 .eyes .pupil { fill: #1f2a44; }
 .eyes.gone { opacity: 0; }
@@ -200,6 +237,55 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   vector-effect: non-scaling-stroke;
 }
 
+.map-search {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  gap: 6px;
+  z-index: 3;
+  max-width: calc(100% - 20px);
+}
+.map-search input {
+  width: 180px;
+  min-width: 0;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 10px;
+  border: 2px solid #1f2a44;
+  border-radius: 10px;
+  background: #fff;
+  color: #111;
+  -webkit-text-fill-color: #111; /* 다크 모드에서도 글씨가 하얗게 안 되게 */
+  caret-color: #111;
+  color-scheme: light;
+  font-weight: 700;
+  opacity: 1;
+}
+.map-search input::placeholder { color: #555; -webkit-text-fill-color: #555; }
+.map-search .btn { background: #fff; color: #111; font-weight: 700; border: 2px solid #1f2a44; }
+.search-note {
+  position: absolute;
+  top: 50px;
+  left: 10px;
+  z-index: 3;
+  background: var(--ink);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.land.found { animation: found 0.6s ease-in-out 6; }
+.empire.found { stroke: #ffd93d; stroke-width: 3; }
+@keyframes found { 50% { fill: rgba(255, 200, 0, 1); } }
+/* 찾은 나라: 진한 빨강·노랑 테두리가 깜빡이고, 위에 핀과 이름표 */
+.found-outline { fill: none; stroke: #ff1e1e; stroke-width: 5; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none;
+  animation: found-line 0.6s ease-in-out 6 alternate; }
+.found-outline.inner { stroke: #ffd400; stroke-width: 2; }
+@keyframes found-line { from { opacity: 1; } to { opacity: 0.25; } }
+.found-pin text { font-weight: 900; fill: #fff; paint-order: stroke; stroke: #1f2a44; stroke-width: 5px; stroke-linejoin: round; }
 .tooltip {
   position: absolute;
   pointer-events: none;
@@ -247,9 +333,10 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   border: 1px solid #cdd5e3;
   border-radius: 6px;
 }
-.rate-tools { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; font-weight: 700; }
+.rate-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; font-weight: 700; }
 .rate-tools span { flex: 1; }
-.ranking li.out { opacity: 0.4; text-decoration: line-through; }
+.ranking li.out > :not(.revive-btn) { opacity: 0.4; text-decoration: line-through; }
+.revive-btn { margin-left: 4px; padding: 1px 6px; font-size: 11px; white-space: nowrap; }
 .alliances { max-height: 120px; overflow: auto; }
 .log { flex: 1; overflow: auto; }
 .log li { align-items: flex-start; flex-direction: column; gap: 2px; }
@@ -275,9 +362,49 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   max-width: 90vw;
 }
 .trophy { font-size: 56px; }
-#victory-flag { height: 90px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); margin: 8px 0; }
+.victory-flags { display: flex; gap: 12px; justify-content: center; }
+.victory-flags.many img { height: 60px; }
+.victory-flags { flex-wrap: wrap; max-width: 520px; margin: 0 auto; }
+.victory-flags img { height: 90px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); margin: 8px 0; }
 .victory-card h2 { margin: 8px 0; font-size: 28px; }
 .victory-buttons { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+
+/* 결승전 */
+.final-duel {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(31, 42, 68, 0.35), rgba(31, 42, 68, 0.75));
+  z-index: 9;
+  pointer-events: none;
+}
+.final-card {
+  text-align: center;
+  color: #fff;
+  animation: duel-in 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
+  padding: 0 16px;
+}
+.final-title {
+  font-size: clamp(44px, 9vw, 96px);
+  font-weight: 900;
+  letter-spacing: 2px;
+  line-height: 1;
+  color: #ffd93d;
+  text-shadow: 0 4px 0 #e2512f, 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.final-sub { font-size: 24px; font-weight: 800; margin: 10px 0 18px; }
+.final-vs { display: flex; align-items: center; justify-content: center; gap: clamp(12px, 4vw, 40px); }
+.final-side { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.final-side img { height: clamp(60px, 10vw, 110px); border-radius: 6px; box-shadow: 0 0 0 3px #fff, 0 8px 20px rgba(0, 0, 0, 0.4); }
+.final-side b { font-size: clamp(20px, 3vw, 32px); text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+.final-vs .vs { font-size: clamp(28px, 5vw, 52px); font-weight: 900; color: #ff6b4a; text-shadow: 0 3px 0 #fff; }
+.final-mode #hud-left { background: #ffd93d; color: var(--ink); }
+@keyframes duel-in {
+  0% { transform: scale(2.2); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .final-card { animation: none; } }
 
 /* 좁은 화면 */
 @media (max-width: 1000px) {
@@ -286,3 +413,19 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   .map-area { height: 60vh; order: -1; }
   .side.left { order: 0; }
 }
+
+/* 시작 버튼은 언제나 설정 칸 맨 위에 붙어 있어요 */
+.start-top { position: sticky; top: 0; z-index: 5; background: var(--card); margin: -16px -16px 12px; padding: 12px 16px; border-radius: var(--radius) var(--radius) 0 0; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+.start-top #btn-start { width: 100%; margin: 0; }
+#korea-era { width: 100%; font-size: 13px; }
+.atk-btn { border: 1px solid #cdd5e3; background: #fff; border-radius: 6px; font-size: 12px; padding: 1px 4px; cursor: pointer; }
+.atk-btn.no { background: #e8f1ff; border-color: #3d8bfd; }
+.atk-help { flex-basis: 100%; font-size: 11px; color: var(--muted); margin-top: 4px; }
+.renamable { cursor: pointer; }
+.renamable:hover { text-decoration: underline dotted; }
+.renamable small { color: var(--muted); font-weight: 400; }
+.rename-input { flex: 1; min-width: 0; font: inherit; font-size: 13px; font-weight: 700; padding: 2px 6px; border: 2px solid #3d8bfd; border-radius: 6px; color: #111; background: #fff; -webkit-text-fill-color: #111; }
+.name-undo { border: 1px solid #cdd5e3; background: #fff; border-radius: 6px; font-size: 12px; padding: 1px 4px; cursor: pointer; margin-right: 4px; }
+.color-pick { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px; margin-right: 4px; cursor: pointer; font-size: 13px; }
+.color-pick input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 1px solid #cdd5e3; border-radius: 6px; cursor: pointer; background: none; }
+.color-pick input:not(.set) { opacity: 0; }
