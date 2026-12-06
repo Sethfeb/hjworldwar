@@ -25,7 +25,8 @@
   const ALLY_KEY = "hjworldwar.startAlliances"; // 브라우저에 시작 동맹 저장
   const CLAIM_KEY = "hjworldwar.claims"; // 브라우저에 미리 차지한 땅 저장
   const NO_ATK_KEY = "hjworldwar.noAllyAttack"; // 동맹국 공격 금지 나라들
-  const ERA_KEY = "hjworldwar.koreaEra"; // 브라우저에 대한민국 시대 저장
+  const ERA_KEY = "hjworldwar.koreaEra";
+  const NAMES_KEY = "hjworldwar.names"; // 사용자가 바꾼 나라 이름 // 브라우저에 대한민국 시대 저장
   const TEAM_KEY = "hjworldwar.teams"; // 브라우저에 팀전 설정 저장
   const MAX_TEAMS = 4;
 
@@ -258,6 +259,64 @@
     );
   }
 
+  // ───────────────────────── 나라 이름 바꾸기 ─────────────────────────
+  const customNames = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(NAMES_KEY) || "{}");
+      return saved && typeof saved === "object" ? saved : {};
+    } catch {
+      return {};
+    }
+  })();
+
+  function applyCustomNames() {
+    for (const [id, name] of Object.entries(customNames)) {
+      const t = territories.get(id);
+      if (t && name) t.name = name;
+    }
+  }
+
+  // 빈 칸이면 원래 이름으로 돌아가요. 특수문자 <>&"' 는 빼고 최대 12글자
+  function renameCountry(id, raw) {
+    const t = territories.get(id);
+    if (!t) return;
+    const name = String(raw || "").replace(/[<>&"'`]/g, "").trim().slice(0, 12);
+    if (name && name !== t.baseName) customNames[id] = name;
+    else delete customNames[id];
+    t.name = customNames[id] || t.baseName;
+    try {
+      localStorage.setItem(NAMES_KEY, JSON.stringify(customNames));
+    } catch {
+      /* 저장이 안 돼도 게임은 계속 */
+    }
+    fillSearchList();
+    refreshSetup();
+  }
+
+  function startRename(span) {
+    const id = span.dataset.rename;
+    const t = territories.get(id);
+    const input = document.createElement("input");
+    input.className = "rename-input";
+    input.value = t.name;
+    input.maxLength = 12;
+    input.placeholder = t.baseName;
+    span.replaceWith(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (save) => {
+      if (done) return;
+      done = true;
+      save ? renameCountry(id, input.value) : refreshSetup();
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") finish(true);
+      if (e.key === "Escape") finish(false);
+    });
+    input.addEventListener("blur", () => finish(true));
+  }
+
   // ───────────────────────── 대한민국 시대 ─────────────────────────
   function loadEra() {
     try {
@@ -272,7 +331,8 @@
     const era = KOREA_ERAS.find((e) => e.key === key) || KOREA_ERAS[0];
     const t = territories.get(KOREA_ID);
     if (!t) return;
-    t.name = era.name;
+    t.baseName = era.name;
+    t.name = customNames[KOREA_ID] || era.name;
     t.a2 = era.a2;
     updateEraShape();
     $("korea-era").value = era.key;
@@ -488,6 +548,7 @@
         playable: Boolean(info),
         a2: info ? info[0] : null,
         name: info ? info[1] : POLAR[f.id] || f.properties.name,
+        baseName: info ? info[1] : POLAR[f.id] || f.properties.name, // 원래 이름 (시대를 고르면 시대 이름)
         polar: Boolean(POLAR[f.id]),
         cont: info ? info[2] : null,
         bounds: b,
@@ -828,7 +889,7 @@
     if (ALIAS[k]) return territories.get(ALIAS[k]);
     return (
       all.find((t) => norm(t.name).startsWith(k)) ||
-      all.find((t) => norm(t.name).includes(k) || norm(t.feature.properties.name || "").includes(k)) ||
+      all.find((t) => norm(t.name).includes(k) || norm(t.baseName || "").includes(k) || norm(t.feature.properties.name || "").includes(k)) ||
       null
     );
   }
@@ -1747,7 +1808,8 @@
           .sort((a, b) => a.name.localeCompare(b.name, "ko"))
           .map(
             (t) =>
-              `<li><img class="flag-sm" src="${FLAG(t.a2)}" alt=""><span class="name">${t.name}</span>` +
+              `<li><img class="flag-sm" src="${FLAG(t.a2)}" alt="">` +
+              `<span class="name renamable" data-rename="${t.id}" title="눌러서 이름 바꾸기">${t.name}${customNames[t.id] ? ` <small>(${t.baseName})</small>` : ""} ✏️</span>` +
               `<label class="rate"><input type="number" min="0" max="100" step="5" inputmode="numeric" ` +
               `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률">%</label>` +
               (state.noAllyAttack.has(t.id)
@@ -1928,6 +1990,7 @@
   function bindUi() {
     bindSound();
     $("btn-start").onclick = startGame;
+    applyCustomNames();
     fillSearchList();
     $("map-search").addEventListener("submit", searchCountry);
     $("search-input").addEventListener("change", () => $("map-search").requestSubmit());
@@ -1957,6 +2020,8 @@
       refreshSetup();
     };
     $("ranking").addEventListener("click", (e) => {
+      const rn = e.target.closest("[data-rename]");
+      if (rn && state.phase === "setup") return startRename(rn);
       const rv = e.target.closest("button[data-revive]");
       if (rv) return reviveNation(rv.dataset.revive);
       const btn = e.target.closest("button[data-atk]");
