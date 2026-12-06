@@ -425,3 +425,4 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
 .renamable:hover { text-decoration: underline dotted; }
 .renamable small { color: var(--muted); font-weight: 400; }
 .rename-input { flex: 1; min-width: 0; font: inherit; font-size: 13px; font-weight: 700; padding: 2px 6px; border: 2px solid #3d8bfd; border-radius: 6px; color: #111; background: #fff; -webkit-text-fill-color: #111; }
+.name-undo { border: 1px solid #cdd5e3; background: #fff; border-radius: 6px; font-size: 12px; padding: 1px 4px; cursor: pointer; margin-right: 4px; }

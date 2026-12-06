@@ -293,6 +293,21 @@
     refreshSetup();
   }
 
+  function resetAllNames() {
+    for (const id of Object.keys(customNames)) {
+      delete customNames[id];
+      const t = territories.get(id);
+      if (t) t.name = t.baseName;
+    }
+    try {
+      localStorage.removeItem(NAMES_KEY);
+    } catch {
+      /* 무시 */
+    }
+    fillSearchList();
+    refreshSetup();
+  }
+
   function startRename(span) {
     const id = span.dataset.rename;
     const t = territories.get(id);
@@ -1810,6 +1825,7 @@
             (t) =>
               `<li><img class="flag-sm" src="${FLAG(t.a2)}" alt="">` +
               `<span class="name renamable" data-rename="${t.id}" title="눌러서 이름 바꾸기">${t.name}${customNames[t.id] ? ` <small>(${t.baseName})</small>` : ""} ✏️</span>` +
+              (customNames[t.id] ? `<button class="name-undo" data-unname="${t.id}" title="원래 이름(${t.baseName})으로 되돌리기">↩️</button>` : "") +
               `<label class="rate"><input type="number" min="0" max="100" step="5" inputmode="numeric" ` +
               `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률">%</label>` +
               (state.noAllyAttack.has(t.id)
@@ -1828,6 +1844,7 @@
           .join("")
       : `<li class="muted">대륙을 고르거나 지도를 눌러요</li>`;
     $("rate-tools").hidden = n === 0;
+    $("btn-names-reset").hidden = !Object.keys(customNames).length;
     renderStartAlliances();
     renderClaims();
     renderEraBox();
@@ -2019,7 +2036,10 @@
       saveTeams();
       refreshSetup();
     };
+    $("btn-names-reset").onclick = resetAllNames;
     $("ranking").addEventListener("click", (e) => {
+      const un = e.target.closest("[data-unname]");
+      if (un && state.phase === "setup") return renameCountry(un.dataset.unname, "");
       const rn = e.target.closest("[data-rename]");
       if (rn && state.phase === "setup") return startRename(rn);
       const rv = e.target.closest("button[data-revive]");
