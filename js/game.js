@@ -326,6 +326,12 @@
     };
     fill($("claim-owner"), owners, "주인 나라");
     fill($("claim-land"), lands, "차지할 땅");
+    // 대륙 전체도 고를 수 있어요
+    const keepLand = $("claim-land").value;
+    const contOpts = Object.entries(CONTINENTS)
+      .map(([k, name]) => `<option value="cont:${k}">🌍 ${name} 전체</option>`).join("");
+    $("claim-land").querySelector("option").insertAdjacentHTML("afterend", `<optgroup label="대륙 전체">${contOpts}</optgroup>`);
+    if (keepLand.startsWith("cont:")) $("claim-land").value = keepLand;
     $("claim-owner").querySelectorAll("option").forEach((o) => (o.textContent = o.textContent.replace(" (참가 중)", "")));
     const list = activeClaims();
     $("claim-list").innerHTML = list.length
@@ -341,6 +347,7 @@
           })
           .join("")
       : `<li class="muted">아직 없어요. 모두 자기 땅만 가지고 시작해요.</li>`;
+    if (list.length > 3) $("claim-list").insertAdjacentHTML("afterbegin", `<li><button class="btn small ghost claim-del-all">🔓 모두 풀기 (${list.length}개)</button></li>`);
   }
 
   function addClaim() {
@@ -349,6 +356,7 @@
     const note = $("claim-note");
     note.textContent = "";
     if (!owner || !land) return (note.textContent = "주인 나라와 땅을 골라요");
+    if (land.startsWith("cont:")) return addContinentClaim(owner, land.slice(5));
     if (owner === land) return (note.textContent = "자기 자신은 차지할 수 없어요");
     // 참가 중인 나라를 차지하면 그 나라는 참가하지 않고 땅으로 시작해요
     const wasPlaying = state.selected.has(land);
@@ -364,6 +372,36 @@
   }
 
   // 풀어 주면 원래 참가하던 나라는 다시 자기 나라로 참가해요
+  // 🌍 대륙 전체: 그 대륙의 모든 나라를 주인 나라 땅으로 (참가하던 나라는 빠져요)
+  function addContinentClaim(owner, cont) {
+    const lands = [...territories.values()].filter((t) => COUNTRIES[t.id] && t.cont === cont && t.id !== owner);
+    let dropped = 0;
+    for (const t of lands) {
+      const wasPlaying = state.selected.has(t.id);
+      if (wasPlaying) {
+        state.selected.delete(t.id);
+        dropped++;
+      }
+      state.claims = state.claims.filter(([l, o]) => l !== t.id && o !== t.id);
+      state.claims.push(wasPlaying ? [t.id, owner, 1] : [t.id, owner]);
+    }
+    saveClaims();
+    $("claim-land").value = "";
+    $("claim-note").textContent =
+      `${territories.get(owner).name}이(가) ${CONTINENTS[cont]} ${lands.length}개 나라 땅을 가지고 시작해요` +
+      (dropped ? ` (참가하던 ${dropped}개 나라는 빠져요)` : "");
+    refreshSetup();
+  }
+
+  function removeAllClaims() {
+    const active = activeClaims();
+    for (const [l, , was] of active) if (was) state.selected.add(l);
+    state.claims = state.claims.filter((c) => !active.includes(c));
+    saveClaims();
+    $("claim-note").textContent = "모두 풀어 줬어요";
+    refreshSetup();
+  }
+
   function removeClaim(land) {
     const c = state.claims.find(([l]) => l === land);
     if (c && c[2]) state.selected.add(land);
@@ -1942,6 +1980,7 @@
     };
     $("btn-claim-add").onclick = addClaim;
     $("claim-list").addEventListener("click", (e) => {
+      if (e.target.closest(".claim-del-all")) return removeAllClaims();
       const btn = e.target.closest(".claim-del");
       if (btn) removeClaim(btn.dataset.land);
     });
