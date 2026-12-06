@@ -256,9 +256,13 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   border-radius: 10px;
   background: #fff;
   color: #111;
+  -webkit-text-fill-color: #111; /* 다크 모드에서도 글씨가 하얗게 안 되게 */
+  caret-color: #111;
+  color-scheme: light;
   font-weight: 700;
+  opacity: 1;
 }
-.map-search input::placeholder { color: #555; }
+.map-search input::placeholder { color: #555; -webkit-text-fill-color: #555; }
 .map-search .btn { background: #fff; color: #111; font-weight: 700; border: 2px solid #1f2a44; }
 .search-note {
   position: absolute;
