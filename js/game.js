@@ -423,6 +423,11 @@
     gRoot = svg.append("g");
     gEmpire = gRoot.append("g").attr("class", "empires");
     gLand = gRoot.append("g");
+    // 남극이 언제나 지도 맨 아래까지 붙어 있게, 남극 아래쪽을 흰 바닥으로 채워요
+    const floorY = projection([0, -78])[1];
+    gLand.append("rect").attr("class", "land polar polar-floor")
+      .attr("x", -W).attr("y", floorY).attr("width", W * 3).attr("height", Math.max(H * 2, H - floorY + H))
+      .attr("fill", "#fff").style("stroke", "none").style("pointer-events", "none");
     gOver = gRoot.append("g").attr("class", "era-over"); // 시대 땅은 다른 나라 위에 그려요
     gEyes = gRoot.append("g");
     gFx = gRoot.append("g");
