@@ -26,7 +26,8 @@
   const CLAIM_KEY = "hjworldwar.claims"; // 브라우저에 미리 차지한 땅 저장
   const NO_ATK_KEY = "hjworldwar.noAllyAttack"; // 동맹국 공격 금지 나라들
   const ERA_KEY = "hjworldwar.koreaEra";
-  const NAMES_KEY = "hjworldwar.names"; // 사용자가 바꾼 나라 이름 // 브라우저에 대한민국 시대 저장
+  const NAMES_KEY = "hjworldwar.names"; // 사용자가 바꾼 나라 이름
+  const COLORS_KEY = "hjworldwar.colors"; // 사용자가 고른 나라 색 // 브라우저에 대한민국 시대 저장
   const TEAM_KEY = "hjworldwar.teams"; // 브라우저에 팀전 설정 저장
   const MAX_TEAMS = 4;
 
@@ -257,6 +258,28 @@
     return aliveNations().filter(
       (n) => n.id !== actor.id && !friendly(actor.id, n.id) && !(state.noAllyAttack.has(actor.id) && isAllied(actor.id, n.id))
     );
+  }
+
+  // ───────────────────────── 나라 색 바꾸기 ─────────────────────────
+  // 색을 고른 나라는 국기 대신 그 색으로 땅을 칠해요 (정복한 땅도 같은 색)
+  const customColors = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(COLORS_KEY) || "{}");
+      return saved && typeof saved === "object" ? saved : {};
+    } catch {
+      return {};
+    }
+  })();
+
+  function setCountryColor(id, color) {
+    if (color && /^#[0-9a-f]{6}$/i.test(color)) customColors[id] = color;
+    else delete customColors[id];
+    try {
+      localStorage.setItem(COLORS_KEY, JSON.stringify(customColors));
+    } catch {
+      /* 저장이 안 돼도 게임은 계속 */
+    }
+    paintEmpires();
   }
 
   // ───────────────────────── 나라 이름 바꾸기 ─────────────────────────
@@ -796,7 +819,7 @@
     });
     gRoot.selectAll("path.empire")
       .attr("d", (d) => d.d)
-      .attr("fill", (d) => `url(#emp-${d.key})`)
+      .attr("fill", (d) => customColors[d.owner] || `url(#emp-${d.key})`)
       .classed("focus", (d) => focusSet.has(d.owner))
       .each((d) => {
         const [[x0, y0], [x1, y1]] = d.bounds;
@@ -1825,6 +1848,8 @@
             (t) =>
               `<li><img class="flag-sm" src="${FLAG(t.a2)}" alt="">` +
               `<span class="name renamable" data-rename="${t.id}" title="눌러서 이름 바꾸기">${t.name}${customNames[t.id] ? ` <small>(${t.baseName})</small>` : ""} ✏️</span>` +
+              `<label class="color-pick" title="땅 색 고르기 (안 고르면 국기)"><input type="color" class="${customColors[t.id] ? "set" : ""}" data-color="${t.id}" value="${customColors[t.id] || "#ff6b4a"}">${customColors[t.id] ? "" : "🎨"}</label>` +
+              (customColors[t.id] ? `<button class="name-undo" data-uncolor="${t.id}" title="국기로 되돌리기">🏳️</button>` : "") +
               (customNames[t.id] ? `<button class="name-undo" data-unname="${t.id}" title="원래 이름(${t.baseName})으로 되돌리기">↩️</button>` : "") +
               `<label class="rate"><input type="number" min="0" max="100" step="5" inputmode="numeric" ` +
               `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률">%</label>` +
@@ -1845,6 +1870,7 @@
       : `<li class="muted">대륙을 고르거나 지도를 눌러요</li>`;
     $("rate-tools").hidden = n === 0;
     $("btn-names-reset").hidden = !Object.keys(customNames).length;
+    $("btn-colors-reset").hidden = !Object.keys(customColors).length;
     renderStartAlliances();
     renderClaims();
     renderEraBox();
@@ -2037,7 +2063,17 @@
       refreshSetup();
     };
     $("btn-names-reset").onclick = resetAllNames;
+    $("btn-colors-reset").onclick = () => {
+      for (const id of Object.keys(customColors)) delete customColors[id];
+      setCountryColor(null, null);
+      refreshSetup();
+    };
     $("ranking").addEventListener("click", (e) => {
+      const uc = e.target.closest("[data-uncolor]");
+      if (uc && state.phase === "setup") {
+        setCountryColor(uc.dataset.uncolor, null);
+        return refreshSetup();
+      }
       const un = e.target.closest("[data-unname]");
       if (un && state.phase === "setup") return renameCountry(un.dataset.unname, "");
       const rn = e.target.closest("[data-rename]");
@@ -2074,6 +2110,14 @@
       if (btn) removeStartAlliance(Number(btn.dataset.i));
     });
     $("ranking").addEventListener("input", onRateInput);
+    $("ranking").addEventListener("input", (e) => {
+      const c = e.target.closest("input[data-color]");
+      if (c && state.phase === "setup") setCountryColor(c.dataset.color, c.value);
+    });
+    $("ranking").addEventListener("change", (e) => {
+      const c = e.target.closest("input[data-color]");
+      if (c && state.phase === "setup") refreshSetup();
+    });
     $("ranking").addEventListener("change", onRateInput);
     $("btn-rates-reset").onclick = () => {
       for (const id of state.selected) state.rates.delete(id);
