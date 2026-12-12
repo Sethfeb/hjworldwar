@@ -428,7 +428,8 @@
     const keepLand = $("claim-land").value;
     const contOpts = Object.entries(CONTINENTS)
       .map(([k, name]) => `<option value="cont:${k}">🌍 ${name} 전체</option>`).join("");
-    const regOpts = Object.keys(REGIONS).map((name) => `<option value="reg:${name}">📍 ${name} 전체</option>`).join("");
+    const regOpts = Object.keys(REGIONS).map((name) => `<option value="reg:${name}">📍 ${name} 전체</option>`).join("") +
+      Object.keys(SEAS).map((name) => `<option value="reg:${name}">${name}에 닿은 나라 전체</option>`).join("");
     $("claim-land").querySelector("option").insertAdjacentHTML("afterend",
       `<optgroup label="대륙 전체">${contOpts}</optgroup><optgroup label="지역 전체">${regOpts}</optgroup>`);
     if (/^(cont|reg):/.test(keepLand)) $("claim-land").value = keepLand;
@@ -475,7 +476,7 @@
   // 풀어 주면 원래 참가하던 나라는 다시 자기 나라로 참가해요
   // 🌍 대륙 전체: 그 대륙의 모든 나라를 주인 나라 땅으로 (참가하던 나라는 빠져요)
   function addContinentClaim(owner, cont, region) {
-    const inArea = (t) => (region ? REGIONS[region].includes(t.id) : t.cont === cont);
+    const inArea = (t) => (region ? (REGIONS[region] || SEAS[region]).includes(t.id) : t.cont === cont);
     const lands = [...territories.values()].filter((t) => COUNTRIES[t.id] && inArea(t) && t.id !== owner);
     let dropped = 0;
     for (const t of lands) {
@@ -1899,9 +1900,10 @@
       box.appendChild(btn);
     }
     // 📍 지역 버튼 (서아시아, 북유럽 등)
-    const rbox = $("region-buttons");
+    for (const [boxId, groups] of [["region-buttons", REGIONS], ["sea-buttons", SEAS]]) {
+    const rbox = $(boxId);
     rbox.innerHTML = "";
-    for (const [name, list] of Object.entries(REGIONS)) {
+    for (const [name, list] of Object.entries(groups)) {
       const ids = list.filter((id) => territories.get(id)?.playable);
       const on = ids.filter((id) => state.selected.has(id)).length;
       const btn = document.createElement("button");
@@ -1914,6 +1916,7 @@
         if (!all) zoomToNations(ids, 900);
       };
       rbox.appendChild(btn);
+    }
     }
   }
 

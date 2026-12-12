@@ -2,13 +2,15 @@
   --ocean: #a9d8f5;
   --idle: #b5e655; /* 연두색: 참여하지 않는 나라 */
   --ink: #1f2a44;
-  --muted: #6b7690;
+  --muted: #3f4a63;
   --card: #ffffff;
   --bg: #eef4fb;
   --primary: #ff6b4a;
   --primary-dark: #e2512f;
   --blue: #3d8bfd;
   --radius: 14px;
+  color-scheme: light; /* 다크 모드에서도 글씨가 흐려지지 않게 */
+  color: #111;
   font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
 }
 
@@ -437,7 +439,12 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
 .regions { margin-top: 10px; }
 .regions h3 { margin: 0 0 6px; font-size: 13px; color: var(--ink); }
 .region-buttons { display: flex; flex-wrap: wrap; gap: 5px; }
-.region-btn { border: 2px solid #dbe2ee; background: #f6f8fc; border-radius: 999px; padding: 4px 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
-.region-btn small { color: var(--muted); font-weight: 400; margin-left: 3px; }
+.region-btn { border: 2px solid #9aa6bd; background: #fff; color: #111; border-radius: 999px; padding: 4px 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.region-btn small { color: #333; font-weight: 700; margin-left: 3px; }
 .region-btn.on { border-color: var(--primary); background: #fff1ec; }
 .region-btn.partial { border-style: dashed; border-color: var(--primary); }
+/* 버튼·입력 글씨는 언제나 진하게 */
+button, select, input, textarea { color: #111; }
+.continent-btn, .top10-btn, .region-btn { color: #111; font-weight: 800; }
+.continent-btn small { color: #333; }
+.hint, .top10-src, .ally-note { color: #333; }
