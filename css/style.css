@@ -548,3 +548,14 @@ button, select, input, textarea { color: #111; }
 .hide-seeker.counting .eye { transform: scaleY(.1); animation: none; }
 .hide-seeker .cball { animation: seek-bob .5s infinite alternate; }
 @keyframes seek-bob { to { transform: translateY(-4px); } }
+.char { position: relative; display: inline-block; width: var(--b); height: var(--b); line-height: 0; }
+.char .char-shape { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+.char .eyes { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: 46%; height: 26%; }
+.char .eye { position: absolute; top: 0; width: 44%; height: 100%; background: #fff; border-radius: 50%; box-shadow: 0 0 0 1px #111; animation: cball-blink 3.4s infinite; }
+.char .eye.l { left: 0; } .char .eye.r { right: 0; }
+.char .eye::after { content: ""; position: absolute; left: 28%; top: 25%; width: 45%; height: 50%; background: #111; border-radius: 50%; }
+.hide-seeker.counting .char .eye { transform: scaleY(.1); animation: none; }
+.hide-seeker .char { animation: seek-bob .5s infinite alternate; }
+.hide-spot.pickable:not([data-hider]) { cursor: pointer; }
+.hide-spot.pickable:not([data-hider]):hover .obj { transform: scale(1.15); }
+.hide-spot.pickable[data-hider] { opacity: .7; }

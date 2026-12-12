@@ -2222,6 +2222,11 @@
     const bg = customColors[t.id] ? `background-color:${customColors[t.id]}` : `background-image:url('${FLAG(t.a2)}')`;
     return `<span class="cball" style="--b:${size}px;${bg}"><span class="eye l"></span><span class="eye r"></span></span>`;
   }
+  // 나라 땅 모양 + 눈 (숨바꼭질 캐릭터)
+  function shapeCharHtml(t, size) {
+    const svg = landShape(t, "char-shape");
+    return `<span class="char" style="--b:${size}px">${svg.outerHTML}<span class="eyes"><span class="eye l"></span><span class="eye r"></span></span></span>`;
+  }
   const hideGame = { seeker: null, hiders: [], found: 0, tries: 0, start: 0, done: false, run: 0 };
   function openHide() {
     const ids = [...state.selected].filter((id) => territories.get(id));
@@ -2237,28 +2242,56 @@
     const seeker = territories.get($("hide-seeker").value) || territories.get(ids[0]);
     const hiders = ids.filter((id) => id !== seeker.id).map((id) => territories.get(id));
     const spots = Math.min(48, Math.max(12, hiders.length * 2 + 4));
-    const where = d3.shuffle(d3.range(spots)).slice(0, hiders.length);
     const run = ++hideGame.run;
-    Object.assign(hideGame, { seeker, hiders, found: 0, tries: 0, start: performance.now(), done: false });
+    Object.assign(hideGame, { seeker, hiders, found: 0, tries: 0, start: 0, done: false, queue: hiders.slice(), me: null });
     const scene = $("hide-scene");
     scene.innerHTML = "";
     for (let i = 0; i < spots; i++) {
-      const h = where.indexOf(i);
-      const t = h >= 0 ? hiders[h] : null;
       const b = document.createElement("button");
-      b.className = "hide-spot";
+      b.className = "hide-spot pickable";
       b.type = "button";
-      b.innerHTML = `<span class="obj">${HIDE_OBJS[Math.floor(Math.random() * HIDE_OBJS.length)]}</span>` +
-        (t ? `<span class="cb">${cballHtml(t, 40)}<span class="lbl">${t.name}</span></span>` : "");
-      if (t) b.dataset.hider = t.id;
+      b.innerHTML = `<span class="obj">${HIDE_OBJS[Math.floor(Math.random() * HIDE_OBJS.length)]}</span>`;
+      b.onclick = () => placeHider(b, run);
       scene.appendChild(b);
     }
-    // 술래 공
+    // 술래 (숨는 동안은 눈 감고 있어요)
     const me = document.createElement("div");
-    me.className = "hide-seeker";
-    me.innerHTML = `${cballHtml(seeker, 46)}<span class="lbl">술래 ${seeker.name}</span>`;
+    me.className = "hide-seeker counting";
+    me.innerHTML = `${shapeCharHtml(seeker, 58)}<span class="lbl">술래 ${seeker.name}</span>`;
+    me.style.left = "50%";
+    me.style.top = "-10px";
     scene.appendChild(me);
-    seekLoop(run, me);
+    hideGame.me = me;
+    $("btn-hide-auto").hidden = false;
+    askNextHider();
+  }
+  // 숨길 나라를 하나씩 보여주고, 사용자가 숨을 곳을 눌러요
+  function askNextHider() {
+    const t = hideGame.queue[0];
+    if (!t) {
+      $("btn-hide-auto").hidden = true;
+      for (const b of $("hide-scene").querySelectorAll(".hide-spot")) b.classList.remove("pickable");
+      hideGame.start = performance.now();
+      seekLoop(hideGame.run, hideGame.me);
+      return;
+    }
+    const n = hideGame.hiders.length - hideGame.queue.length + 1;
+    updateHideSub(`🙈 ${shapeCharHtml(t, 26)} <b>${t.name}</b>을(를) 어디에 숨길까요? 숨을 곳을 눌러요 (${n}/${hideGame.hiders.length})`);
+  }
+  function placeHider(b, run) {
+    if (run !== hideGame.run || !hideGame.queue.length || b.dataset.hider) return;
+    const t = hideGame.queue.shift();
+    b.dataset.hider = t.id;
+    b.insertAdjacentHTML("beforeend", `<span class="cb">${shapeCharHtml(t, 50)}<span class="lbl">${t.name}</span></span>`);
+    b.classList.add("peek"); // 쏙 들어가요
+    setTimeout(() => b.classList.remove("peek"), 500);
+    SOUND.sfx.tick();
+    askNextHider();
+  }
+  function hideRest() {
+    const run = hideGame.run;
+    const free = d3.shuffle([...$("hide-scene").querySelectorAll(".hide-spot:not([data-hider])")]);
+    while (hideGame.queue.length && free.length) placeHider(free.pop(), run);
   }
   async function seekLoop(run, me) {
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2267,14 +2300,14 @@
     me.style.left = "50%";
     me.style.top = "-10px";
     me.classList.add("counting");
-    for (let i = 10; i >= 1; i--) {
+    for (let i = 3; i >= 1; i--) {
       if (run !== hideGame.run) return;
-      updateHideSub(`${cballHtml(seeker, 22)} <b>${seeker.name}</b> 술래가 눈 감고 세는 중… <b>${i}</b> (숨는 나라 ${hiders.length}개)`);
+      updateHideSub(`${shapeCharHtml(seeker, 26)} <b>${seeker.name}</b> 술래: 다 숨었니? <b>${i}</b>`);
       SOUND.sfx.tick();
-      await pause(i > 3 ? 180 : 400);
+      await pause(450);
     }
     me.classList.remove("counting");
-    updateHideSub(`${cballHtml(seeker, 22)} <b>${seeker.name}</b>: 찾는다~! 👀`);
+    updateHideSub(`${shapeCharHtml(seeker, 26)} <b>${seeker.name}</b>: 찾는다~! 👀`);
     await pause(500);
     const spots = d3.shuffle([...scene.querySelectorAll(".hide-spot")]);
     for (const b of spots) {
@@ -2305,7 +2338,7 @@
       } else {
         hideGame.done = true;
         const sec = Math.round((performance.now() - hideGame.start) / 1000);
-        updateHideSub(`🎉 ${cballHtml(hideGame.seeker, 22)} <b>${hideGame.seeker.name}</b>이(가) 다 찾았어요! ${hideGame.tries}곳 찾아봤어요 (${sec}초)` +
+        updateHideSub(`🎉 ${shapeCharHtml(hideGame.seeker, 26)} <b>${hideGame.seeker.name}</b>이(가) 다 찾았어요! ${hideGame.tries}곳 찾아봤어요 (${sec}초)` +
           ` · 마지막까지 숨은 나라: <b>${t.name}</b> 🏅`);
         SOUND.sfx.victory();
       }
@@ -2660,6 +2693,7 @@
     $("btn-hide").onclick = openHide;
     $("hide-seeker").onchange = startHide;
     $("btn-hide-again").onclick = startHide;
+    $("btn-hide-auto").onclick = hideRest;
     $("btn-hide-random").onclick = () => {
       const o = [...$("hide-seeker").options];
       $("hide-seeker").value = o[Math.floor(Math.random() * o.length)].value;
