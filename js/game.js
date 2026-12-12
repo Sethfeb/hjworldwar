@@ -428,8 +428,10 @@
     const keepLand = $("claim-land").value;
     const contOpts = Object.entries(CONTINENTS)
       .map(([k, name]) => `<option value="cont:${k}">🌍 ${name} 전체</option>`).join("");
-    $("claim-land").querySelector("option").insertAdjacentHTML("afterend", `<optgroup label="대륙 전체">${contOpts}</optgroup>`);
-    if (keepLand.startsWith("cont:")) $("claim-land").value = keepLand;
+    const regOpts = Object.keys(REGIONS).map((name) => `<option value="reg:${name}">📍 ${name} 전체</option>`).join("");
+    $("claim-land").querySelector("option").insertAdjacentHTML("afterend",
+      `<optgroup label="대륙 전체">${contOpts}</optgroup><optgroup label="지역 전체">${regOpts}</optgroup>`);
+    if (/^(cont|reg):/.test(keepLand)) $("claim-land").value = keepLand;
     $("claim-owner").querySelectorAll("option").forEach((o) => (o.textContent = o.textContent.replace(" (참가 중)", "")));
     const list = activeClaims();
     $("claim-list").innerHTML = list.length
@@ -455,6 +457,7 @@
     note.textContent = "";
     if (!owner || !land) return (note.textContent = "주인 나라와 땅을 골라요");
     if (land.startsWith("cont:")) return addContinentClaim(owner, land.slice(5));
+    if (land.startsWith("reg:")) return addContinentClaim(owner, null, land.slice(4));
     if (owner === land) return (note.textContent = "자기 자신은 차지할 수 없어요");
     // 참가 중인 나라를 차지하면 그 나라는 참가하지 않고 땅으로 시작해요
     const wasPlaying = state.selected.has(land);
@@ -471,8 +474,9 @@
 
   // 풀어 주면 원래 참가하던 나라는 다시 자기 나라로 참가해요
   // 🌍 대륙 전체: 그 대륙의 모든 나라를 주인 나라 땅으로 (참가하던 나라는 빠져요)
-  function addContinentClaim(owner, cont) {
-    const lands = [...territories.values()].filter((t) => COUNTRIES[t.id] && t.cont === cont && t.id !== owner);
+  function addContinentClaim(owner, cont, region) {
+    const inArea = (t) => (region ? REGIONS[region].includes(t.id) : t.cont === cont);
+    const lands = [...territories.values()].filter((t) => COUNTRIES[t.id] && inArea(t) && t.id !== owner);
     let dropped = 0;
     for (const t of lands) {
       const wasPlaying = state.selected.has(t.id);
@@ -486,7 +490,7 @@
     saveClaims();
     $("claim-land").value = "";
     $("claim-note").textContent =
-      `${territories.get(owner).name}이(가) ${CONTINENTS[cont]} ${lands.length}개 나라 땅을 가지고 시작해요` +
+      `${territories.get(owner).name}이(가) ${region || CONTINENTS[cont]} ${lands.length}개 나라 땅을 가지고 시작해요` +
       (dropped ? ` (참가하던 ${dropped}개 나라는 빠져요)` : "");
     refreshSetup();
   }
@@ -1175,17 +1179,79 @@
     return territories.get(nid).anchor;
   }
 
-  // 화살표를 돌려서 가리키는 나라를 정해요
+  let arrowHit = null; // 화살표가 처음 닿은 점 (전쟁 선을 거기까지 그려요)
+  // 화살표 방향마다 처음 닿는 나라를 미리 구해요 (바다·참가 안 한 땅·자기 땅은 지나가요, 다른 나라 땅은 관통 못 해요)
+  function rayTable(actorId) {
+    const a = anchorOf(actorId);
+    const lands = [];
+    for (const [tid, owner] of state.owner) {
+      if (owner === actorId || !state.nations.get(owner)?.alive) continue;
+      const t = territories.get(tid);
+      const node = t.el.node();
+      const bb = node.getBBox();
+      lands.push({ node, owner, x0: bb.x, y0: bb.y, x1: bb.x + bb.width, y1: bb.y + bb.height });
+    }
+    const pt = new DOMPoint();
+    const maxD = (W + H) * 1.2;
+    const table = [];
+    table.dist = [];
+    for (let deg = 0; deg < 360; deg++) {
+      const dx = Math.cos((deg * Math.PI) / 180);
+      const dy = Math.sin((deg * Math.PI) / 180);
+      let hit = null;
+      let hitD = 0;
+      for (let d = 4; d < maxD && !hit; d += 2) {
+        hitD = d;
+        const x = a[0] + dx * d;
+        const y = a[1] + dy * d;
+        for (const l of lands) {
+          if (x < l.x0 || x > l.x1 || y < l.y0 || y > l.y1) continue;
+          pt.x = x;
+          pt.y = y;
+          if (l.node.isPointInFill(pt)) {
+            hit = l.owner;
+            break;
+          }
+        }
+      }
+      table.push(hit);
+      table.dist.push(hitD);
+    }
+    return table;
+  }
+
+  // 화살표를 아무 방향으로 돌려서, 그 방향으로 처음 닿는 나라가 상대예요
   function spinArrow(actorId, candidates, note = "그 나라와 전쟁을 해요") {
     const tok = state.runId;
     showStage("화살표가 가리키는 나라는?", note, false);
-    const targetId = candidates[Math.floor(Math.random() * candidates.length)];
     const a = anchorOf(actorId);
+    const ok = new Set(candidates);
+    let table = null;
+    try {
+      table = rayTable(actorId);
+    } catch {
+      table = null;
+    }
+    const good = table ? table.map((h, d) => (ok.has(h) ? d : -1)).filter((d) => d >= 0) : [];
+    let targetId;
+    let finalDeg;
+    if (good.length) {
+      finalDeg = good[Math.floor(Math.random() * good.length)];
+      targetId = table[finalDeg];
+      const r = (finalDeg * Math.PI) / 180;
+      arrowHit = [a[0] + Math.cos(r) * (table.dist[finalDeg] + 6), a[1] + Math.sin(r) * (table.dist[finalDeg] + 6)];
+    } else {
+      // 어느 방향으로도 바로 닿는 상대가 없으면 (막혀 있으면) 예전처럼 상대 쪽을 가리켜요
+      targetId = candidates[Math.floor(Math.random() * candidates.length)];
+      const b0 = anchorOf(targetId);
+      arrowHit = null;
+      finalDeg = (Math.atan2(b0[1] - a[1], b0[0] - a[0]) * 180) / Math.PI;
+      table = null;
+    }
     const angles = candidates.map((id) => {
       const b = anchorOf(id);
       return { id, deg: (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI };
     });
-    const finalDeg = angles.find((x) => x.id === targetId).deg;
     const spins = 3 + Math.floor(Math.random() * 2);
     const endDeg = finalDeg + 360 * spins;
 
@@ -1217,8 +1283,9 @@
             best = x;
           }
         }
-        const showId = p >= 1 ? targetId : best.id;
-        if (showId !== lastId) {
+        const rayId = table ? table[Math.round(d) % 360] : null;
+        const showId = p >= 1 ? targetId : table ? rayId || lastId : best.id;
+        if (showId && showId !== lastId) {
           lastId = showId;
           const n = state.nations.get(showId);
           setTicker({ a2: n.a2, label: n.name });
@@ -1236,9 +1303,9 @@
     });
   }
 
-  function drawLine(aId, bId, cls) {
+  function drawLine(aId, bId, cls, to) {
     const a = anchorOf(aId);
-    const b = anchorOf(bId);
+    const b = to || anchorOf(bId);
     gFx.insert("line", ":first-child")
       .attr("class", cls)
       .attr("x1", a[0]).attr("y1", a[1])
@@ -1493,7 +1560,7 @@
     const targets = warTargets(actor);
     const targetId = await step(spinArrow(actor.id, targets.map((n) => n.id)));
     const target = state.nations.get(targetId);
-    drawLine(actor.id, target.id, "battle-line");
+    drawLine(actor.id, target.id, "battle-line", arrowHit);
     SOUND.sfx.war();
     lookAt(actor.id, anchorOf(target.id));
     lookAt(target.id, anchorOf(actor.id));
@@ -1674,20 +1741,55 @@
     loser.alive = false;
     winner.wins++;
     state.alliances = state.alliances.filter(([a, b]) => a !== loser.id && b !== loser.id);
+    paint(territories.get(loser.id));
+    spreadConquest(winner, lost);
+  }
+
+  // 정복한 땅이 이긴 나라와 가장 가까운 쪽부터 이긴 나라 국기(색)로 퍼져 나가요
+  let spreadSeq = 0;
+  function spreadConquest(winner, lost) {
+    const ms = 1400 / state.speed;
+    const from = anchorOf(winner.id);
+    const tok = state.runId;
+    const id = `spread-${++spreadSeq}`;
+    // 진 땅 전체를 덮는 국기 하나
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const tid of lost) {
-      const t = territories.get(tid);
-      t.el.classed("flash", false);
-      void t.el.node().getBoundingClientRect();
-      t.el.classed("flash", true);
+      const b = territories.get(tid).bounds;
+      x0 = Math.min(x0, b[0][0]); y0 = Math.min(y0, b[0][1]);
+      x1 = Math.max(x1, b[1][0]); y1 = Math.max(y1, b[1][1]);
     }
+    const all = [[x0, y0], [x1, y1]];
+    const color = customColors[winner.id];
+    let fill = color;
+    if (!color) {
+      const pat = defs.append("pattern").attr("id", id).attr("patternUnits", "userSpaceOnUse")
+        .attr("x", x0).attr("y", y0).attr("width", Math.max(1, x1 - x0)).attr("height", Math.max(1, y1 - y0));
+      setFlag(pat.append("image").attr("preserveAspectRatio", "none"), all, winner.a2);
+      fill = `url(#${id})`;
+    }
+    const made = [];
+    lost.forEach((tid, i) => {
+      const t = territories.get(tid);
+      const [[bx0, by0], [bx1, by1]] = t.bounds;
+      // 땅 상자에서 이긴 나라와 가장 가까운 점부터 원이 커져요
+      const sx = Math.min(bx1, Math.max(bx0, from[0]));
+      const sy = Math.min(by1, Math.max(by0, from[1]));
+      const R = Math.max(...[[bx0, by0], [bx1, by0], [bx0, by1], [bx1, by1]].map(([x, y]) => Math.hypot(x - sx, y - sy))) + 2;
+      const clip = defs.append("clipPath").attr("id", `${id}-c${i}`);
+      const circle = clip.append("circle").attr("cx", sx).attr("cy", sy).attr("r", 0);
+      const el = gOver.append("path").attr("class", "spread").attr("d", t.el.attr("d"))
+        .attr("fill", fill).attr("clip-path", `url(#${id}-c${i})`);
+      circle.transition().duration(ms).ease(d3.easeCubicInOut).attr("r", R);
+      made.push(clip, el);
+    });
     setTimeout(() => {
+      made.forEach((m) => m.remove());
+      defs.select(`#${id}`).remove();
+      if (tok !== state.runId) return;
       for (const tid of lost) paint(territories.get(tid));
       paintEmpires();
-    }, 300);
-    setTimeout(() => {
-      for (const tid of lost) territories.get(tid).el.classed("flash", false);
-    }, 1300);
-    paint(territories.get(loser.id));
+    }, ms + 60);
   }
 
   // ───────────────────────── 화면 정보 ─────────────────────────
@@ -1795,6 +1897,23 @@
         refreshSetup();
       };
       box.appendChild(btn);
+    }
+    // 📍 지역 버튼 (서아시아, 북유럽 등)
+    const rbox = $("region-buttons");
+    rbox.innerHTML = "";
+    for (const [name, list] of Object.entries(REGIONS)) {
+      const ids = list.filter((id) => territories.get(id)?.playable);
+      const on = ids.filter((id) => state.selected.has(id)).length;
+      const btn = document.createElement("button");
+      btn.className = "region-btn" + (on === ids.length ? " on" : on ? " partial" : "");
+      btn.innerHTML = `${name}<small>${ids.length}</small>`;
+      btn.onclick = () => {
+        const all = ids.every((id) => state.selected.has(id));
+        for (const id of ids) all ? state.selected.delete(id) : state.selected.add(id);
+        refreshSetup();
+        if (!all) zoomToNations(ids, 900);
+      };
+      rbox.appendChild(btn);
     }
   }
 

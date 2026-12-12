@@ -433,3 +433,11 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
 .top10-form input { flex: 1; min-width: 0; font: inherit; font-size: 13px; font-weight: 700; padding: 6px 8px; border: 2px solid #1f2a44; border-radius: 8px; background: #fff; color: #111; -webkit-text-fill-color: #111; color-scheme: light; }
 .top10-form input::placeholder { color: #777; -webkit-text-fill-color: #777; font-weight: 400; }
 .top10-src.err { color: var(--primary-dark); }
+.spread { pointer-events: none; stroke: #33415c; stroke-width: 0.6; vector-effect: non-scaling-stroke; }
+.regions { margin-top: 10px; }
+.regions h3 { margin: 0 0 6px; font-size: 13px; color: var(--ink); }
+.region-buttons { display: flex; flex-wrap: wrap; gap: 5px; }
+.region-btn { border: 2px solid #dbe2ee; background: #f6f8fc; border-radius: 999px; padding: 4px 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.region-btn small { color: var(--muted); font-weight: 400; margin-left: 3px; }
+.region-btn.on { border-color: var(--primary); background: #fff1ec; }
+.region-btn.partial { border-style: dashed; border-color: var(--primary); }
