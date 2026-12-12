@@ -58,6 +58,7 @@
           <div class="mini-row">
             <button class="btn podium-btn" id="btn-podium" type="button">🏅 미니게임: 땅 크기 포디움</button>
             <button class="btn podium-btn race-btn" id="btn-race" type="button">🏁 미니게임: 컨트리볼 레이스</button>
+            <button class="btn podium-btn hide-btn" id="btn-hide" type="button">🙈 미니게임: 나라 숨바꼭질</button>
           </div>
         </div>
         <div class="top10">
@@ -238,6 +239,24 @@
       <div class="victory-buttons">
         <button class="btn primary" id="btn-race-again">🔁 다시 달리기</button>
         <button class="btn ghost" id="btn-race-close">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="hide" hidden>
+    <div class="victory-card hide-card">
+      <h2>🙈 나라 숨바꼭질</h2>
+      <div class="hide-top">
+        <span>술래</span>
+        <select id="hide-seeker" aria-label="술래 고르기"></select>
+        <button class="btn small" id="btn-hide-random" type="button">🎲 랜덤 술래</button>
+        <button class="btn small" id="btn-hide-hint" type="button">👀 힌트</button>
+      </div>
+      <p class="podium-sub" id="hide-sub"></p>
+      <div class="hide-scene" id="hide-scene"></div>
+      <div class="victory-buttons">
+        <button class="btn primary" id="btn-hide-again">🔁 다시 숨기</button>
+        <button class="btn ghost" id="btn-hide-close">닫기</button>
       </div>
     </div>
   </div>

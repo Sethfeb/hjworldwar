@@ -2215,6 +2215,86 @@
       `<li><b>${i < 3 ? ["🥇", "🥈", "🥉"][i] : `${i + 1}위`}</b><img src="${FLAG(r.t.a2)}" alt="">${r.t.name}</li>`).join("");
   }
 
+  // ───────────────────────── 🙈 나라 숨바꼭질 미니게임 ─────────────────────────
+  // 술래를 정하면 다른 나라 공들이 나무·바위·집 뒤에 숨어요. 눌러서 다 찾으면 끝!
+  const HIDE_OBJS = ["🌳", "🌲", "🪨", "🏠", "📦", "🛢️", "🌵", "⛺", "🗿", "🏰", "🚗", "🌴", "🛖", "🧱", "🎪", "🚌"];
+  function cballHtml(t, size) {
+    const bg = customColors[t.id] ? `background-color:${customColors[t.id]}` : `background-image:url('${FLAG(t.a2)}')`;
+    return `<span class="cball" style="--b:${size}px;${bg}"><span class="eye l"></span><span class="eye r"></span></span>`;
+  }
+  const hideGame = { seeker: null, hiders: [], found: 0, tries: 0, start: 0, done: false };
+  function openHide() {
+    const ids = [...state.selected].filter((id) => territories.get(id));
+    if (ids.length < 2) return;
+    const sel = $("hide-seeker");
+    sel.innerHTML = ids.map((id) => `<option value="${id}">${territories.get(id).name}</option>`).join("");
+    sel.value = ids[Math.floor(Math.random() * ids.length)];
+    $("hide").hidden = false;
+    startHide();
+  }
+  function startHide() {
+    const ids = [...state.selected].filter((id) => territories.get(id));
+    const seeker = territories.get($("hide-seeker").value) || territories.get(ids[0]);
+    const hiders = ids.filter((id) => id !== seeker.id).map((id) => territories.get(id));
+    const spots = Math.min(48, Math.max(12, hiders.length * 2 + 4));
+    const where = d3.shuffle(d3.range(spots)).slice(0, hiders.length);
+    Object.assign(hideGame, { seeker, hiders, found: 0, tries: 0, start: performance.now(), done: false });
+    const scene = $("hide-scene");
+    scene.innerHTML = "";
+    for (let i = 0; i < spots; i++) {
+      const h = where.indexOf(i);
+      const t = h >= 0 ? hiders[h] : null;
+      const b = document.createElement("button");
+      b.className = "hide-spot";
+      b.type = "button";
+      b.innerHTML = `<span class="obj">${HIDE_OBJS[Math.floor(Math.random() * HIDE_OBJS.length)]}</span>` +
+        (t ? `<span class="cb">${cballHtml(t, 40)}<span class="lbl">${t.name}</span></span>` : "");
+      if (t) b.dataset.hider = t.id;
+      b.onclick = () => searchSpot(b);
+      scene.appendChild(b);
+    }
+    updateHideSub(`${cballHtml(seeker, 22)} <b>${seeker.name}</b>이(가) 술래! 숨은 나라 ${hiders.length}개를 찾아요`);
+  }
+  function updateHideSub(html) {
+    $("hide-sub").innerHTML = html;
+  }
+  function searchSpot(b) {
+    if (hideGame.done || b.classList.contains("found") || b.classList.contains("empty")) return;
+    hideGame.tries++;
+    if (b.dataset.hider) {
+      b.classList.remove("peek");
+      b.classList.add("found");
+      hideGame.found++;
+      const t = territories.get(b.dataset.hider);
+      SOUND.sfx.pick();
+      const left = hideGame.hiders.length - hideGame.found;
+      if (left) {
+        updateHideSub(`찾았다! <b>${t.name}</b> 🎯 · 남은 나라 ${left}개 · ${hideGame.tries}번 찾아봤어요`);
+      } else {
+        hideGame.done = true;
+        const sec = Math.round((performance.now() - hideGame.start) / 1000);
+        updateHideSub(`🎉 ${cballHtml(hideGame.seeker, 22)} <b>${hideGame.seeker.name}</b>이(가) 다 찾았어요! ${hideGame.tries}번 만에, ${sec}초`);
+        SOUND.sfx.victory();
+      }
+    } else {
+      b.classList.add("miss");
+      setTimeout(() => {
+        b.classList.remove("miss");
+        b.classList.add("empty");
+      }, 350);
+      SOUND.sfx.tick();
+      updateHideSub(`여기엔 없어요 🙅 · 남은 나라 ${hideGame.hiders.length - hideGame.found}개 · ${hideGame.tries}번 찾아봤어요`);
+    }
+  }
+  function hideHint() {
+    if (hideGame.done) return;
+    const left = [...$("hide-scene").querySelectorAll(".hide-spot[data-hider]:not(.found)")];
+    if (!left.length) return;
+    const b = left[Math.floor(Math.random() * left.length)];
+    b.classList.add("peek"); // 살짝 고개를 내밀어요
+    setTimeout(() => b.classList.remove("peek"), 900);
+  }
+
   // ───────────────────────── 기준으로 TOP 10 ─────────────────────────
   // 쓴 기준으로 Claude가 TOP 10 나라를 골라요. Claude를 못 쓰는 곳에서는 미리 만든 목록(TOP10)에서 찾아요
   let lastTop = null; // { label, ids, src }
@@ -2311,6 +2391,7 @@
     $("btn-start").disabled = n < 2 || teamProblem;
     $("btn-podium").disabled = n < 2;
     $("btn-race").disabled = n < 2;
+    $("btn-hide").disabled = n < 2;
     $("btn-start").textContent =
       n < 2 ? "나라를 2개 이상 골라요" : teamProblem ? "팀이 2개 이상 있어야 해요" : `⚔️ ${n}개 나라로 시작!`;
     $("team-box").hidden = n < 2;
@@ -2552,6 +2633,16 @@
     $("btn-real-power").onclick = toggleRealPower;
     $("btn-podium").onclick = showPodium;
     $("btn-race").onclick = showRace;
+    $("btn-hide").onclick = openHide;
+    $("hide-seeker").onchange = startHide;
+    $("btn-hide-again").onclick = startHide;
+    $("btn-hide-hint").onclick = hideHint;
+    $("btn-hide-random").onclick = () => {
+      const o = [...$("hide-seeker").options];
+      $("hide-seeker").value = o[Math.floor(Math.random() * o.length)].value;
+      startHide();
+    };
+    $("btn-hide-close").onclick = () => ($("hide").hidden = true);
     $("btn-race-again").onclick = showRace;
     $("btn-race-close").onclick = () => {
       raceRun++;

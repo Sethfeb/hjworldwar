@@ -514,3 +514,30 @@ button, select, input, textarea { color: #111; }
 .race-result li b { width: 40px; }
 .race-result li img { height: 18px; border-radius: 3px; }
 .race-result li small { margin-left: auto; color: #333; }
+
+/* 🙈 나라 숨바꼭질 */
+.hide-btn { border-color: #7b3fbf; background: #f3eafd; }
+.hide-card { width: min(860px, 94vw); max-height: 94vh; overflow: auto; }
+.hide-top { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; color: #111; font-weight: 800; }
+.hide-top select { font: inherit; padding: 4px 6px; border-radius: 8px; color: #111; background: #fff; }
+.hide-seeker-ball { display: inline-block; vertical-align: middle; }
+.hide-scene { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; padding: 12px; border-radius: 14px;
+  background: linear-gradient(#bfe6ff 0 30%, #7cc96a 30%); }
+.hide-spot { position: relative; height: 78px; border: 0; background: none; cursor: pointer; font-size: 48px; line-height: 78px; padding: 0; }
+.hide-spot .obj { position: relative; z-index: 2; display: inline-block; transition: transform .3s; }
+.hide-spot:hover .obj { transform: scale(1.08); }
+.hide-spot.miss .obj { animation: hide-shake .35s; }
+.hide-spot.empty { opacity: .45; cursor: default; }
+.hide-spot.found .obj { transform: translateX(-26px) rotate(-14deg) scale(.8); }
+.hide-spot .cb { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.2); opacity: 0; transition: .35s cubic-bezier(.2,1.6,.4,1); z-index: 3; }
+.hide-spot.found .cb { opacity: 1; transform: translate(-30%, -60%) scale(1); }
+.hide-spot.peek .cb { opacity: 1; transform: translate(-50%, -95%) scale(.75); z-index: 1; }
+.hide-spot .cb .lbl { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 800; line-height: 1.2; color: #fff; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+@keyframes hide-shake { 0%,100% { transform: none; } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+/* 눈 달린 국기 공 (레이스·숨바꼭질 같이 써요) */
+.cball { position: relative; width: var(--b); height: var(--b); border-radius: 50%; background-size: cover; background-position: center;
+  box-shadow: 0 0 0 2px #1f2a44, 0 3px 4px rgba(0,0,0,.3); display: inline-block; }
+.cball .eye { position: absolute; top: 28%; width: 26%; height: 30%; background: #fff; border-radius: 50%; box-shadow: 0 0 0 1px #111; animation: cball-blink 3.4s infinite; }
+.cball .eye.l { left: 24%; } .cball .eye.r { left: 52%; }
+.cball .eye::after { content: ""; position: absolute; left: 28%; top: 25%; width: 45%; height: 50%; background: #111; border-radius: 50%; }
+@keyframes cball-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
