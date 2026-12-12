@@ -59,6 +59,7 @@
             <button class="btn podium-btn" id="btn-podium" type="button">🏅 미니게임: 땅 크기 포디움</button>
             <button class="btn podium-btn race-btn" id="btn-race" type="button">🏁 미니게임: 컨트리볼 레이스</button>
             <button class="btn podium-btn hide-btn" id="btn-hide" type="button">🙈 미니게임: 나라 숨바꼭질</button>
+            <button class="btn podium-btn champ-btn" id="btn-champs" type="button">🏆 미니게임: 우승한 나라 랭킹</button>
           </div>
         </div>
         <div class="top10">
@@ -219,12 +220,13 @@
 
   <div class="overlay" id="podium" hidden>
     <div class="victory-card podium-card">
-      <h2>🏅 땅 크기 포디움</h2>
+      <h2 id="podium-title">🏅 땅 크기 포디움</h2>
       <p class="podium-sub" id="podium-sub"></p>
       <div class="podium-stage" id="podium-stage"></div>
       <ol class="podium-rest" id="podium-rest"></ol>
       <div class="victory-buttons">
         <button class="btn primary" id="btn-podium-again">🔁 다시 보기</button>
+        <button class="btn ghost" id="btn-champ-reset" hidden>🗑️ 우승 기록 지우기</button>
         <button class="btn ghost" id="btn-podium-close">닫기</button>
       </div>
     </div>

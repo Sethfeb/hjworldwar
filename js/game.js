@@ -1947,6 +1947,7 @@
   }
 
   function showJointVictory(list) {
+    recordChampions(list.map((n) => n.id));
     state.phase = "over";
     renderInfo(); // 부활 버튼 숨기기
     clearFx();
@@ -1968,6 +1969,7 @@
 
   function showVictory(n) {
     state.phase = "over";
+    recordChampions([n.id]);
     renderInfo(); // 부활 버튼 숨기기
     clearFx();
     setFocus([]);
@@ -2071,13 +2073,48 @@
     return svg.node();
   }
 
-  async function showPodium() {
-    const list = [...state.selected].map((id) => territories.get(id)).filter(Boolean)
-      .map((t) => ({ t, km2: t.km2 })).sort((a, b) => b.km2 - a.km2);
-    if (list.length < 2) return;
+  // 🏆 우승 기록 (게임에서 이긴 횟수, 이 브라우저에 저장)
+  const CHAMP_KEY = "hjworldwar.champions";
+  let champions = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(CHAMP_KEY)) || {};
+    } catch {
+      return {};
+    }
+  })();
+  function recordChampions(ids) {
+    for (const id of ids) champions[id] = (champions[id] || 0) + 1;
+    try {
+      localStorage.setItem(CHAMP_KEY, JSON.stringify(champions));
+    } catch {
+      /* 무시 */
+    }
+  }
+
+  let podiumMode = "size";
+  async function showPodium(mode) {
+    podiumMode = mode === "wins" ? "wins" : podiumMode === "wins" && mode === undefined ? "wins" : "size";
+    const wins = podiumMode === "wins";
+    const list = wins
+      ? Object.entries(champions).filter(([id, c]) => c > 0 && territories.get(id))
+        .map(([id, c]) => ({ t: territories.get(id), km2: c })).sort((a, b) => b.km2 - a.km2 || a.t.name.localeCompare(b.t.name, "ko"))
+      : [...state.selected].map((id) => territories.get(id)).filter(Boolean)
+        .map((t) => ({ t, km2: t.km2 })).sort((a, b) => b.km2 - a.km2);
+    const fmt = wins ? (c) => `🏆 ${c}번 우승` : kmText;
+    $("podium-title").textContent = wins ? "🏆 우승 랭킹" : "🏅 땅 크기 포디움";
+    $("btn-champ-reset").hidden = !wins;
     const run = ++podiumRun;
     $("podium").hidden = false;
-    $("podium-sub").textContent = `${list.length}개 나라 중 가장 큰 나라는? 작은 나라부터 올라와요`;
+    $("podium-stage").innerHTML = "";
+    $("podium-rest").innerHTML = "";
+    if (!list.length) {
+      $("podium-sub").textContent = "아직 우승한 나라가 없어요. 게임을 해서 우승 나라를 만들어 봐요!";
+      return;
+    }
+    if (!wins && list.length < 2) return;
+    $("podium-sub").textContent = wins
+      ? `지금까지 우승한 나라 ${list.length}개! 낮은 순위부터 올라와요`
+      : `${list.length}개 나라 중 가장 큰 나라는? 작은 나라부터 올라와요`;
     const stage = $("podium-stage");
     const rest = $("podium-rest");
     stage.innerHTML = "";
@@ -2089,14 +2126,14 @@
       const col = document.createElement("div");
       col.className = `podium-col r${r}`;
       col.innerHTML = `<div class="pname">${it.t.name}</div>` +
-        `<div class="parea">${kmText(it.km2)}</div><div class="podium-block">${r}</div>`;
+        `<div class="parea">${fmt(it.km2)}</div><div class="podium-block">${r}</div>`;
       col.prepend(landShape(it.t, "podium-shape"));
       stage.appendChild(col);
       cols[r] = col;
     }
     for (let i = 3; i < list.length; i++) {
       const li = document.createElement("li");
-      li.innerHTML = `<b>${i + 1}위</b>${list[i].t.name}<small>${kmText(list[i].km2)}</small>`;
+      li.innerHTML = `<b>${i + 1}위</b>${list[i].t.name}<small>${fmt(list[i].km2)}</small>`;
       li.querySelector("b").after(landShape(list[i].t, "podium-mini"));
       rest.appendChild(li);
     }
@@ -2117,7 +2154,7 @@
       SOUND.sfx.pick();
     }
     if (run === podiumRun) {
-      $("podium-sub").textContent = `1등은 ${list[0].t.name}! (${kmText(list[0].km2)})`;
+      $("podium-sub").textContent = `1등은 ${list[0].t.name}! (${fmt(list[0].km2)})`;
       SOUND.sfx.victory();
     }
   }
@@ -2688,7 +2725,26 @@
     $("btn-ally-add").onclick = addStartAlliance;
     $("top10-form").addEventListener("submit", onTop10Submit);
     $("btn-real-power").onclick = toggleRealPower;
-    $("btn-podium").onclick = showPodium;
+    $("btn-podium").onclick = () => showPodium("size");
+    $("btn-champs").onclick = () => showPodium("wins");
+    $("btn-podium-again").onclick = () => showPodium();
+    $("btn-champ-reset").onclick = () => {
+      const btn = $("btn-champ-reset");
+      if (!btn.dataset.armed) {
+        btn.dataset.armed = "1";
+        btn.textContent = "정말 지울까요? 한 번 더 눌러요";
+        return;
+      }
+      delete btn.dataset.armed;
+      btn.textContent = "🗑️ 우승 기록 지우기";
+      champions = {};
+      try {
+        localStorage.removeItem(CHAMP_KEY);
+      } catch {
+        /* 무시 */
+      }
+      showPodium("wins");
+    };
     $("btn-race").onclick = showRace;
     $("btn-hide").onclick = openHide;
     $("hide-seeker").onchange = startHide;
@@ -2708,7 +2764,6 @@
       raceRun++;
       $("race").hidden = true;
     };
-    $("btn-podium-again").onclick = showPodium;
     $("btn-podium-close").onclick = () => {
       podiumRun++;
       $("podium").hidden = true;

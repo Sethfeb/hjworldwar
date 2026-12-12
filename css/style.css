@@ -559,3 +559,4 @@ button, select, input, textarea { color: #111; }
 .hide-spot.pickable:not([data-hider]) { cursor: pointer; }
 .hide-spot.pickable:not([data-hider]):hover .obj { transform: scale(1.15); }
 .hide-spot.pickable[data-hider] { opacity: .7; }
+.champ-btn { border-color: #e0a800; background: #fff3c4; }
