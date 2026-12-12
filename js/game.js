@@ -619,6 +619,7 @@
         bounds: b,
         anchor,
         size: Math.sqrt(Math.abs(path.area(main))),
+        km2: d3.geoArea(f) * 6371 * 6371, // 실제 넓이 (포디움 미니게임)
       };
       territories.set(t.id, t);
 
@@ -2045,6 +2046,61 @@
     refreshSetup();
   }
 
+  // ───────────────────────── 🏅 땅 크기 포디움 미니게임 ─────────────────────────
+  // 고른 나라를 땅 크기 순으로 줄 세워서 작은 나라부터 하나씩 보여주고, 마지막에 3등 → 2등 → 1등을 포디움에 올려요
+  let podiumRun = 0;
+  function kmText(km2) {
+    return km2 >= 10000 ? `${Math.round(km2 / 10000).toLocaleString("ko-KR")}만 km²` : `${Math.round(km2).toLocaleString("ko-KR")} km²`;
+  }
+  async function showPodium() {
+    const list = [...state.selected].map((id) => territories.get(id)).filter(Boolean)
+      .map((t) => ({ t, km2: t.km2 })).sort((a, b) => b.km2 - a.km2);
+    if (list.length < 2) return;
+    const run = ++podiumRun;
+    $("podium").hidden = false;
+    $("podium-sub").textContent = `${list.length}개 나라 중 가장 큰 나라는? 작은 나라부터 올라와요`;
+    const stage = $("podium-stage");
+    const rest = $("podium-rest");
+    stage.innerHTML = "";
+    rest.innerHTML = "";
+    const cols = [];
+    for (const r of [2, 1, 3]) {
+      const it = list[r - 1];
+      if (!it) continue;
+      const col = document.createElement("div");
+      col.className = `podium-col r${r}`;
+      col.innerHTML = `<img src="${FLAG(it.t.a2)}" alt=""><div class="pname">${it.t.name}</div>` +
+        `<div class="parea">${kmText(it.km2)}</div><div class="podium-block">${r}</div>`;
+      stage.appendChild(col);
+      cols[r] = col;
+    }
+    for (let i = 3; i < list.length; i++) {
+      const li = document.createElement("li");
+      li.innerHTML = `<b>${i + 1}위</b><img src="${FLAG(list[i].t.a2)}" alt="">${list[i].t.name}<small>${kmText(list[i].km2)}</small>`;
+      rest.appendChild(li);
+    }
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    await pause(400);
+    // 작은 나라부터: 꼴찌 → … → 4위, 그다음 3등 → 2등 → 1등
+    for (const li of [...rest.children].reverse()) {
+      if (run !== podiumRun) break;
+      li.classList.add("show");
+      SOUND.sfx.tick();
+      await pause(350);
+    }
+    for (const r of [3, 2, 1]) {
+      if (run !== podiumRun || !cols[r]) continue;
+      await pause(r === 1 ? 1300 : 800);
+      if (run !== podiumRun) break;
+      cols[r].classList.add("show");
+      SOUND.sfx.pick();
+    }
+    if (run === podiumRun) {
+      $("podium-sub").textContent = `1등은 ${list[0].t.name}! (${kmText(list[0].km2)})`;
+      SOUND.sfx.victory();
+    }
+  }
+
   // ───────────────────────── 기준으로 TOP 10 ─────────────────────────
   // 쓴 기준으로 Claude가 TOP 10 나라를 골라요. Claude를 못 쓰는 곳에서는 미리 만든 목록(TOP10)에서 찾아요
   let lastTop = null; // { label, ids, src }
@@ -2139,6 +2195,7 @@
     const sides = sideCount([...state.selected]);
     const teamProblem = n >= 2 && sides < 2;
     $("btn-start").disabled = n < 2 || teamProblem;
+    $("btn-podium").disabled = n < 2;
     $("btn-start").textContent =
       n < 2 ? "나라를 2개 이상 골라요" : teamProblem ? "팀이 2개 이상 있어야 해요" : `⚔️ ${n}개 나라로 시작!`;
     $("team-box").hidden = n < 2;
@@ -2378,6 +2435,12 @@
     $("btn-ally-add").onclick = addStartAlliance;
     $("top10-form").addEventListener("submit", onTop10Submit);
     $("btn-real-power").onclick = toggleRealPower;
+    $("btn-podium").onclick = showPodium;
+    $("btn-podium-again").onclick = showPodium;
+    $("btn-podium-close").onclick = () => {
+      podiumRun++;
+      $("podium").hidden = true;
+    };
     renderRealPower();
     $("team-mode").onchange = (e) => {
       state.teamMode = e.target.checked;

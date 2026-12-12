@@ -460,3 +460,26 @@ button, select, input, textarea { color: #111; }
 .real-power-note { font-size: 12px; color: #333; margin-top: 4px; }
 .rate input:disabled { background: #eef1f6; color: #111; -webkit-text-fill-color: #111; }
 .rate-tools.locked #btn-rates-all, .rate-tools.locked #btn-rates-reset, .rate-tools.locked #rates-all-value { display: none; }
+
+/* 🏅 땅 크기 포디움 미니게임 */
+.podium-btn { width: 100%; margin-top: 8px; border: 2px solid #c9a227; background: #fff8dc; color: #111; font: inherit; font-weight: 800; border-radius: 10px; padding: 8px; cursor: pointer; }
+.podium-btn:disabled { opacity: .5; cursor: default; }
+.podium-card { width: min(640px, 92vw); max-height: 92vh; overflow: auto; }
+.podium-sub { color: #333; margin: 4px 0 12px; }
+.podium-stage { display: flex; align-items: flex-end; justify-content: center; gap: 10px; min-height: 300px; }
+.podium-col { width: 160px; display: flex; flex-direction: column; align-items: center; opacity: 0; transform: translateY(40px); transition: opacity .5s, transform .5s cubic-bezier(.2,1.4,.4,1); }
+.podium-col.show { opacity: 1; transform: none; }
+.podium-col img { height: 56px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+.podium-col .pname { font-weight: 800; margin: 6px 0 2px; color: #111; }
+.podium-col .parea { font-size: 12px; color: #333; margin-bottom: 6px; }
+.podium-block { width: 100%; border-radius: 10px 10px 0 0; display: grid; place-items: center; font-size: 40px; font-weight: 900; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.25); }
+.podium-col.r1 .podium-block { height: 170px; background: linear-gradient(#ffd84d, #e0a800); }
+.podium-col.r2 .podium-block { height: 120px; background: linear-gradient(#e3e7ee, #9aa3b2); }
+.podium-col.r3 .podium-block { height: 85px; background: linear-gradient(#f0a868, #b8692c); }
+.podium-col.r1 img { height: 72px; }
+.podium-rest { text-align: left; margin: 14px auto 0; max-width: 420px; padding-left: 0; list-style: none; color: #111; }
+.podium-rest li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-bottom: 1px solid #eee; opacity: 0; transition: opacity .4s; }
+.podium-rest li.show { opacity: 1; }
+.podium-rest li b { width: 36px; }
+.podium-rest li img { height: 18px; border-radius: 3px; }
+.podium-rest li small { margin-left: auto; color: #333; }
