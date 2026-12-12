@@ -176,12 +176,14 @@
     const both = ([a, b]) => state.selected.has(a) && state.selected.has(b);
     return [
       ...FIXED_ALLIANCES.filter(both),
-      ...state.startAlliances.filter((p) => both(p) && !isFixedPair(p)),
+      // 실제 군사력 모드에서는 남북한 말고는 동맹이 없어요
+      ...(realPower ? [] : state.startAlliances.filter((p) => both(p) && !isFixedPair(p))),
     ];
   }
 
   function renderStartAlliances() {
     const box = $("start-allies");
+    box.querySelector(".ally-pick").hidden = realPower;
     const ids = [...state.selected]
       .map((id) => territories.get(id))
       .sort((a, b) => a.name.localeCompare(b.name, "ko"));
@@ -1604,7 +1606,7 @@
     const colonies = landsOf(actor.id).filter((tid) => tid !== actor.id);
     // 이미 동맹인 나라와는 다시 동맹할 수 없어요
     const allyPool = alive.filter((n) => n.id !== actor.id && !isAllied(actor.id, n.id) && !isFixedPair([actor.id, n.id]));
-    const noAlly = forcedWar || !allyPool.length;
+    const noAlly = forcedWar || !allyPool.length || realPower;
     const noWar = !warTargets(actor).length;
     const acts = ACTIONS.filter(
       (x) => !(noAlly && x.key === "ally") && !(x.key === "free" && !colonies.length) && !(noWar && x.key === "war")
@@ -1614,6 +1616,7 @@
     const notes = [];
     if (forcedWar) notes.push(`동맹은 연속 ${MAX_ALLIANCE_STREAK}번까지만!`);
     else if (state.allianceStreak) notes.push(`지금까지 동맹 연속 ${state.allianceStreak}번 (최대 ${MAX_ALLIANCE_STREAK}번)`);
+    else if (realPower) notes.push("실제 군사력 모드라 동맹은 없어요");
     else if (!allyPool.length) notes.push("모든 나라와 이미 동맹이라 동맹은 없어요");
     if (!colonies.length) notes.push("식민지가 없어서 풀어주기는 없어요");
     if (noWar) notes.push("공격할 수 있는 나라가 없어서 전쟁은 없어요");
@@ -1968,7 +1971,7 @@
     clearFx();
     setFocus([]);
     setVictoryFlags([n]);
-    $("victory-title").textContent = `${n.name} 세계 통일!`;
+    $("victory-title").textContent = `${n.name} ${state.area || "세계"} 통일!`;
     $("victory-sub").textContent = `${state.turn}턴 만에 ${state.nations.size}개 나라를 하나로 만들었어요 (승리 ${n.wins}번)`;
     $("victory").hidden = false;
     SOUND.sfx.victory();
@@ -2027,7 +2030,7 @@
     btn.classList.toggle("on", realPower);
     btn.textContent = realPower ? "⚔️ 실제 군사력 모드 켜짐 (끄려면 누르기)" : "⚔️ 실제 군사력으로 하기";
     $("real-power-note").textContent = realPower
-      ? "승률이 Global Firepower 2026 군사력 순위대로 정해져요 (1위 95% → 145위 10%, 순위 없는 나라 5%)"
+      ? "승률이 Global Firepower 2026 군사력 순위대로 정해져요 (1위 95% → 145위 10%, 순위 없는 나라 5%). 동맹은 없어요 (남북한만 동맹)"
       : "";
   }
 
@@ -2247,8 +2250,30 @@
     zoomHome();
   }
 
+  // 고른 나라들이 어느 지역인지 이름 찾기 (우승 때 "OO 인도양 통일!")
+  function areaName() {
+    const playable = [...territories.values()].filter((t) => t.playable);
+    const clean = (s) => s.replace(/^[^가-힣A-Za-z0-9]+/u, "").trim();
+    const sel = state.selected;
+    const same = (ids) => ids.length === sel.size && ids.every((id) => sel.has(id));
+    const valid = (list) => list.filter((id) => territories.get(id)?.playable);
+    if (same(playable.map((t) => t.id))) return "세계";
+    const groups = [];
+    for (const [code, label] of Object.entries(CONTINENTS)) groups.push([label, playable.filter((t) => t.cont === code).map((t) => t.id)]);
+    for (const [name, list] of [...Object.entries(REGIONS), ...Object.entries(SEAS)]) groups.push([clean(name), valid(list)]);
+    if (lastTop) groups.push([clean(lastTop.label), lastTop.ids]);
+    for (const [label, ids] of groups) if (ids.length && same(ids)) return label;
+    // 대륙 여러 개를 통째로 고른 경우 (예: 아시아·유럽)
+    const conts = Object.entries(CONTINENTS)
+      .map(([code, label]) => [label, playable.filter((t) => t.cont === code).map((t) => t.id)])
+      .filter(([, ids]) => ids.length && ids.every((id) => sel.has(id)));
+    if (conts.length > 1 && conts.reduce((a, [, ids]) => a + ids.length, 0) === sel.size) return conts.map(([l]) => l).join("·");
+    return "세계";
+  }
+
   function startGame() {
     if (state.selected.size < 2 || sideCount([...state.selected]) < 2) return;
+    state.area = areaName();
     const token = ++state.runId;
     state.phase = "game";
     state.paused = false;
