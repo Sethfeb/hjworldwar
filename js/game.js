@@ -731,7 +731,8 @@
     let dx = 0;
     let dy = 0;
     if (point) {
-      const a = Math.atan2(point[1] - t.anchor[1], point[0] - t.anchor[0]);
+      const from = t.eyeAt || t.anchor;
+      const a = Math.atan2(point[1] - from[1], point[0] - from[0]);
       dx = Math.cos(a) * r * 0.4;
       dy = Math.sin(a) * r * 0.4;
     }
@@ -769,7 +770,7 @@
       for (const id of tids) if (featureById.has(id)) polys.push(featureById.get(id).geometry.coordinates);
       parts = polys.map((coords) => {
         const f = { type: "Feature", geometry: { type: "Polygon", coordinates: coords } };
-        return { d: path(f), bounds: clampBounds(path.bounds(f)) };
+        return { d: path(f), bounds: clampBounds(path.bounds(f)), c: path.centroid(f), area: Math.abs(path.area(f)) };
       });
       if (tids.includes(KOREA_ID) && !useEra) {
         for (const coords of islandPolys()) {
@@ -784,7 +785,41 @@
     return parts;
   }
 
+  // 정복해서 땅이 커지면 눈이 커진 땅 가운데로 옮겨 가고 땅 크기만큼 커져요
+  const bigPart = new Map();
+  function placeEyes(groups) {
+    const pt = new DOMPoint();
+    for (const t of territories.values()) {
+      if (!t.eyes || t.polar) continue;
+      const lands = groups.get(t.id);
+      const big = bigPart.get(t.id);
+      let at = t.anchor;
+      let k = 1;
+      if (lands && lands.length > 1 && big) {
+        const [x, y] = big.d.c;
+        pt.x = x;
+        pt.y = y;
+        let inside = false;
+        try {
+          inside = big.el.isPointInFill(pt);
+        } catch {
+          inside = false;
+        }
+        if (inside && y < H - 4) at = [x, y];
+        const want = Math.min(26, Math.max(1.3, Math.sqrt(big.d.area) * 0.09));
+        k = Math.max(1, want / t.eyes.r);
+      }
+      t.eyeAt = at;
+      const tf = `translate(${at[0]},${at[1]}) scale(${k})`;
+      if (t.eyes.tf !== tf) {
+        t.eyes.tf = tf;
+        t.eyes.g.transition().duration(700).attr("transform", tf);
+      }
+    }
+  }
+
   function paintEmpires() {
+    bigPart.clear();
     const groups = new Map();
     for (const [tid, owner] of state.owner) {
       if (state.split.has(tid)) continue; // 반반 땅은 따로 그려요
@@ -835,8 +870,15 @@
       })
       .attr("clip-path", (d) => (d.over ? "url(#era-clip)" : d.half ? `url(#${d.half})` : null))
       .each(function (d) {
+        // 나라마다 가장 큰 덩어리를 기억해요 (눈 위치·크기용)
+        if (!d.area || !d.c) return;
+        const cur = bigPart.get(d.owner);
+        if (!cur || d.area > cur.d.area) bigPart.set(d.owner, { d, el: this });
+      })
+      .each(function (d) {
         (d.over ? gOver : gEmpire).node().appendChild(this);
       });
+    placeEyes(groups);
   }
 
   // 시대 땅 모양: 고른 시대가 있고 대한민국이 참가할 때만 바꿔요
@@ -1416,6 +1458,37 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms / state.speed));
 
   // 결승전 안내: FINAL DUEL + 남은 두 나라 이름
+  // 결승전 카드: 그 나라의 지금 땅 모양에 국기(색)를 그려 보여줘요
+  function drawFinalShape(prefix, n) {
+    const ok = drawShapeInto(d3.select(`#${prefix}-shape`), n);
+    $(`${prefix}-flag`).classList.toggle("small", ok); // 작은 국기는 이름 옆 표시로만
+  }
+
+  // 나라의 지금 땅 모양(국기 무늬 그대로)을 작은 svg에 그려요. 그릴 땅이 없으면 false
+  function drawShapeInto(svgEl, n) {
+    svgEl.selectAll("*").remove();
+    const parts = gRoot.selectAll("path.empire").filter((d) => d.owner === n.id).nodes();
+    if (!parts.length) {
+      svgEl.style("display", "none");
+      return false;
+    }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const el of parts) {
+      const bb = el.getBBox();
+      x0 = Math.min(x0, bb.x); y0 = Math.min(y0, bb.y);
+      x1 = Math.max(x1, bb.x + bb.width); y1 = Math.max(y1, bb.y + bb.height);
+    }
+    const pad = Math.max(x1 - x0, y1 - y0) * 0.04;
+    svgEl.style("display", null).attr("viewBox", `${x0 - pad} ${y0 - pad} ${x1 - x0 + pad * 2} ${y1 - y0 + pad * 2}`)
+      .attr("preserveAspectRatio", "xMidYMid meet");
+    for (const el of parts) {
+      // 지도에 쓰는 국기 무늬(같은 좌표)를 그대로 써요
+      svgEl.append("path").attr("d", el.getAttribute("d")).attr("fill", el.getAttribute("fill"))
+        .attr("clip-path", el.getAttribute("clip-path"));
+    }
+    return true;
+  }
+
   async function showFinalDuel(a, b) {
     clearFx();
     setFocus([a.id, b.id]);
@@ -1426,6 +1499,8 @@
     $("final-a-name").textContent = a.name;
     $("final-b-flag").src = FLAG(b.a2);
     $("final-b-name").textContent = b.name;
+    drawFinalShape("final-a", a);
+    drawFinalShape("final-b", b);
     $("final-duel").hidden = false;
     document.body.classList.add("final-mode");
     updateHud();
@@ -1604,7 +1679,7 @@
     );
     renderInfo();
     updateHud();
-    await step(wait(1800));
+    await step(wait((SPREAD_MS / Math.sqrt(state.speed)) * state.speed + 500)); // 땅이 다 퍼질 때까지 기다려요
     lookAt(winner.id, null);
   }
 
@@ -1747,9 +1822,10 @@
   }
 
   // 정복한 땅이 이긴 나라와 가장 가까운 쪽부터 이긴 나라 국기(색)로 퍼져 나가요
+  const SPREAD_MS = 3500; // 땅이 퍼지는 시간 (천천히)
   let spreadSeq = 0;
   function spreadConquest(winner, lost) {
-    const ms = 1400 / state.speed;
+    const ms = SPREAD_MS / Math.sqrt(state.speed); // 빠르게 해도 너무 빨라지지 않게
     const from = anchorOf(winner.id);
     const tok = state.runId;
     const id = `spread-${++spreadSeq}`;
@@ -1833,10 +1909,16 @@
   }
 
   function setVictoryFlags(list) {
-    $("victory-flags").innerHTML = list
-      .slice(0, 8)
-      .map((n) => `<img src="${FLAG(n.a2)}" alt="${n.name}">`)
-      .join("");
+    // 우승한 나라의 땅 모양에 국기를 그려 보여줘요 (땅이 없으면 국기만)
+    const box = $("victory-flags");
+    box.innerHTML = "";
+    for (const n of list.slice(0, 8)) {
+      const svgEl = d3.select(box).append("svg").attr("class", "victory-shape").attr("aria-label", n.name);
+      if (!drawShapeInto(svgEl, n)) {
+        svgEl.remove();
+        d3.select(box).append("img").attr("src", FLAG(n.a2)).attr("alt", n.name);
+      }
+    }
     $("victory-flags").classList.toggle("many", list.length > 2);
   }
 

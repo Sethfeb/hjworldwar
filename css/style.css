@@ -448,3 +448,9 @@ button, select, input, textarea { color: #111; }
 .continent-btn, .top10-btn, .region-btn { color: #111; font-weight: 800; }
 .continent-btn small { color: #333; }
 .hint, .top10-src, .ally-note { color: #333; }
+.final-shape { width: clamp(140px, 22vw, 260px); height: clamp(110px, 17vw, 200px); overflow: visible; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 8px 16px rgba(0,0,0,.45)); }
+.final-shape path { stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.final-side img.small { height: 28px; }
+.victory-shape { width: 220px; height: 150px; overflow: visible; margin: 4px 0; filter: drop-shadow(0 4px 10px rgba(0,0,0,.25)); }
+.victory-flags.many .victory-shape { width: 140px; height: 100px; }
+.victory-shape path { stroke: #33415c; stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
