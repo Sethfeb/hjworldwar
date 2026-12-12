@@ -2122,6 +2122,99 @@
     }
   }
 
+  // ───────────────────────── 🏁 컨트리볼 레이스 미니게임 ─────────────────────────
+  // 고른 나라들이 국기 공이 되어 굴러가요. 속도가 계속 바뀌고 가끔 💨 부스트! 먼저 들어온 순서대로 순위
+  let raceRun = 0;
+  async function showRace() {
+    const ids = [...state.selected].filter((id) => territories.get(id));
+    if (ids.length < 2) return;
+    const run = ++raceRun;
+    $("race").hidden = false;
+    $("race-result").innerHTML = "";
+    const track = $("race-track");
+    track.innerHTML = "";
+    const laneH = Math.max(26, Math.min(56, Math.floor(420 / ids.length)));
+    const ball = Math.round(laneH * 0.78);
+    const racers = d3.shuffle(ids.slice()).map((id) => {
+      const t = territories.get(id);
+      const lane = document.createElement("div");
+      lane.className = "race-lane";
+      lane.style.height = `${laneH}px`;
+      const el = document.createElement("div");
+      el.className = "race-ball";
+      el.style.setProperty("--b", `${ball}px`);
+      const bg = customColors[id] ? `background-color:${customColors[id]}` : `background-image:url('${FLAG(t.a2)}')`;
+      el.innerHTML = `<span class="rname">${t.name}</span><span class="boost">💨</span>` +
+        `<div class="ball"><div class="roll" style="${bg}"></div><span class="eye l"></span><span class="eye r"></span></div><span class="place"></span>`;
+      lane.appendChild(el);
+      track.appendChild(lane);
+      return { t, el, lane, x: 0, v: 0, boost: 0, spin: 0, done: 0 };
+    });
+    const pad = ball / 2 + 70; // 이름표 자리
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (const r of racers) r.el.style.left = `${pad}px`;
+    for (const c of ["3", "2", "1", "출발! 🏁"]) {
+      if (run !== raceRun) return;
+      $("race-sub").textContent = c;
+      SOUND.sfx.tick();
+      await pause(650);
+    }
+    const finish = [];
+    let last = performance.now();
+    let nextChange = 0;
+    await new Promise((resolve) => {
+      function frame(now) {
+        if (run !== raceRun) return resolve();
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const W = racers[0].lane.clientWidth;
+        const end = W - ball / 2;
+        const span = end - pad;
+        if (now > nextChange) {
+          nextChange = now + 400;
+          for (const r of racers) {
+            r.v = 0.07 + Math.random() * 0.06; // 1초에 트랙의 7~13%
+            if (!r.boost && Math.random() < 0.06) r.boost = 1.2;
+            if (Math.random() < 0.04) r.el.classList.add("blink"), setTimeout(() => r.el.classList.remove("blink"), 150);
+          }
+        }
+        for (const r of racers) {
+          if (r.done) continue;
+          const speed = r.v * (r.boost > 0 ? 2.2 : 1);
+          if (r.boost > 0) r.boost -= dt;
+          r.el.classList.toggle("boosting", r.boost > 0);
+          r.x = Math.min(1, r.x + speed * dt);
+          r.spin += speed * dt * span / (ball * Math.PI) * 360;
+          r.el.style.left = `${pad + r.x * span}px`;
+          r.el.querySelector(".roll").style.transform = `rotate(${r.spin}deg)`;
+          if (r.x >= 1) {
+            r.done = finish.push(r);
+            r.el.classList.remove("boosting");
+            r.el.querySelector(".place").textContent = r.done <= 3 ? ["🥇", "🥈", "🥉"][r.done - 1] : `${r.done}위`;
+            if (r.done === 1) {
+              $("race-sub").textContent = `🥇 ${r.t.name} 1등!`;
+              SOUND.sfx.victory();
+            } else SOUND.sfx.pick();
+          }
+        }
+        // 앞선 공이 보이게 따라가요
+        const lead = racers.filter((r) => !r.done).sort((a, b) => b.x - a.x)[0];
+        if (lead && track.scrollHeight > track.clientHeight) {
+          const top = lead.lane.offsetTop - track.clientHeight / 2;
+          track.scrollTop += (top - track.scrollTop) * 0.05;
+        }
+        if (finish.length === racers.length) return resolve();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    });
+    if (run !== raceRun) return;
+    const t0 = finish[0];
+    $("race-sub").textContent = `🏆 우승: ${t0.t.name}!`;
+    $("race-result").innerHTML = finish.map((r, i) =>
+      `<li><b>${i < 3 ? ["🥇", "🥈", "🥉"][i] : `${i + 1}위`}</b><img src="${FLAG(r.t.a2)}" alt="">${r.t.name}</li>`).join("");
+  }
+
   // ───────────────────────── 기준으로 TOP 10 ─────────────────────────
   // 쓴 기준으로 Claude가 TOP 10 나라를 골라요. Claude를 못 쓰는 곳에서는 미리 만든 목록(TOP10)에서 찾아요
   let lastTop = null; // { label, ids, src }
@@ -2217,6 +2310,7 @@
     const teamProblem = n >= 2 && sides < 2;
     $("btn-start").disabled = n < 2 || teamProblem;
     $("btn-podium").disabled = n < 2;
+    $("btn-race").disabled = n < 2;
     $("btn-start").textContent =
       n < 2 ? "나라를 2개 이상 골라요" : teamProblem ? "팀이 2개 이상 있어야 해요" : `⚔️ ${n}개 나라로 시작!`;
     $("team-box").hidden = n < 2;
@@ -2457,6 +2551,12 @@
     $("top10-form").addEventListener("submit", onTop10Submit);
     $("btn-real-power").onclick = toggleRealPower;
     $("btn-podium").onclick = showPodium;
+    $("btn-race").onclick = showRace;
+    $("btn-race-again").onclick = showRace;
+    $("btn-race-close").onclick = () => {
+      raceRun++;
+      $("race").hidden = true;
+    };
     $("btn-podium-again").onclick = showPodium;
     $("btn-podium-close").onclick = () => {
       podiumRun++;

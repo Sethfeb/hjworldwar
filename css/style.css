@@ -486,3 +486,31 @@ button, select, input, textarea { color: #111; }
 .podium-shape { width: 150px; height: 110px; overflow: visible; filter: drop-shadow(0 4px 8px rgba(0,0,0,.25)); }
 .podium-col.r1 .podium-shape { width: 170px; height: 130px; }
 .podium-mini { width: 40px; height: 28px; }
+
+/* 🏁 컨트리볼 레이스 */
+.mini-row { display: flex; flex-direction: column; }
+.mini-row .podium-btn { flex: 1; }
+.race-btn { border-color: #2f7d32; background: #eaf7ea; }
+.race-card { width: min(900px, 94vw); max-height: 94vh; overflow: auto; }
+.race-track { position: relative; max-height: 60vh; overflow-y: auto; border-radius: 12px; background: repeating-linear-gradient(90deg, #6fbf5a 0 40px, #66b352 40px 80px); padding: 6px 0; }
+.race-lane { position: relative; border-bottom: 2px dashed rgba(255,255,255,.55); margin-right: 34px; margin-left: 4px; }
+.race-track::after { content: ""; position: absolute; top: 0; bottom: 0; right: 30px; width: 14px;
+  background: repeating-conic-gradient(#111 0 25%, #fff 0 50%) 0 0 / 14px 14px; }
+.race-ball { position: absolute; top: 50%; left: 0; transform: translate(-50%, -50%); }
+.race-ball .roll { position: absolute; inset: 0; border-radius: 50%; background-size: cover; background-position: center; }
+.race-ball .ball { width: var(--b); height: var(--b); border-radius: 50%;
+  box-shadow: 0 0 0 2px #1f2a44, 0 3px 4px rgba(0,0,0,.3); position: relative; }
+.race-ball .eye { position: absolute; top: 28%; width: 26%; height: 30%; background: #fff; border-radius: 50%; box-shadow: 0 0 0 1px #111; }
+.race-ball .eye.l { left: 50%; } .race-ball .eye.r { left: 74%; }
+.race-ball .eye::after { content: ""; position: absolute; right: 8%; top: 25%; width: 45%; height: 50%; background: #111; border-radius: 50%; }
+.race-ball.blink .eye { height: 3%; top: 42%; }
+.race-ball .rname { position: absolute; right: calc(100% + 4px); top: 50%; transform: translateY(-50%); white-space: nowrap;
+  font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; }
+.race-ball .boost { position: absolute; left: -4px; top: 100%; transform: translateY(-60%); z-index: 1; font-size: 14px; display: none; }
+.race-ball.boosting .boost { display: block; }
+.race-ball .place { position: absolute; left: calc(100% + 4px); top: 50%; transform: translateY(-50%); font-weight: 900; font-size: 13px; color: #fff; text-shadow: 0 1px 2px #000; }
+.race-result { list-style: none; padding: 0; margin: 12px auto 0; max-width: 460px; text-align: left; color: #111; }
+.race-result li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-bottom: 1px solid #eee; }
+.race-result li b { width: 40px; }
+.race-result li img { height: 18px; border-radius: 3px; }
+.race-result li small { margin-left: auto; color: #333; }

@@ -55,7 +55,10 @@
         <div class="real-power">
           <button class="btn real-power-btn" id="btn-real-power" type="button">⚔️ 실제 군사력으로 하기</button>
           <div class="real-power-note" id="real-power-note"></div>
-          <button class="btn podium-btn" id="btn-podium" type="button">🏅 미니게임: 땅 크기 포디움</button>
+          <div class="mini-row">
+            <button class="btn podium-btn" id="btn-podium" type="button">🏅 미니게임: 땅 크기 포디움</button>
+            <button class="btn podium-btn race-btn" id="btn-race" type="button">🏁 미니게임: 컨트리볼 레이스</button>
+          </div>
         </div>
         <div class="top10">
           <h3>🏆 기준을 쓰면 그 기준의 TOP 10 나라로 해요</h3>
@@ -222,6 +225,19 @@
       <div class="victory-buttons">
         <button class="btn primary" id="btn-podium-again">🔁 다시 보기</button>
         <button class="btn ghost" id="btn-podium-close">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="race" hidden>
+    <div class="victory-card race-card">
+      <h2>🏁 컨트리볼 레이스</h2>
+      <p class="podium-sub" id="race-sub"></p>
+      <div class="race-track" id="race-track"></div>
+      <ol class="race-result" id="race-result"></ol>
+      <div class="victory-buttons">
+        <button class="btn primary" id="btn-race-again">🔁 다시 달리기</button>
+        <button class="btn ghost" id="btn-race-close">닫기</button>
       </div>
     </div>
   </div>
