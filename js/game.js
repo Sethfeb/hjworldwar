@@ -7,10 +7,10 @@
   const TAU = Math.PI * 2;
   const ABORT = new Error("aborted");
 
-  // 행동 룰렛: 전쟁 45 · 동맹 25 · 식민지 풀어주기 10 · 파워 업 10 · 파워 다운 10
+  // 행동 룰렛: 전쟁 55 · 동맹 15 · 식민지 풀어주기 10 · 파워 업 10 · 파워 다운 10
   const ACTIONS = [
-    { key: "war", label: "전쟁", icon: "⚔️ ", weight: 45, color: "#ff6b4a" },
-    { key: "ally", label: "동맹", icon: "🤝 ", weight: 25, color: "#4d96ff" },
+    { key: "war", label: "전쟁", icon: "⚔️ ", weight: 55, color: "#ff6b4a" },
+    { key: "ally", label: "동맹", icon: "🤝 ", weight: 15, color: "#4d96ff" },
     { key: "free", label: "풀어주기", icon: "🕊️ ", weight: 10, color: "#2fbf71" },
     { key: "up", label: "파워+20", icon: "💪 ", weight: 10, color: "#ffb020" },
     { key: "down", label: "파워-20", icon: "🔻 ", weight: 10, color: "#9b6bff" },
