@@ -2082,6 +2082,12 @@
       return {};
     }
   })();
+  const CHAMP_BASE = { [KOREA_ID]: 100 }; // 대한민국은 우승 100번부터 시작
+  function champTotals() {
+    const out = { ...CHAMP_BASE };
+    for (const [id, c] of Object.entries(champions)) out[id] = (out[id] || 0) + c;
+    return out;
+  }
   function recordChampions(ids) {
     for (const id of ids) champions[id] = (champions[id] || 0) + 1;
     try {
@@ -2096,7 +2102,7 @@
     podiumMode = mode === "wins" ? "wins" : podiumMode === "wins" && mode === undefined ? "wins" : "size";
     const wins = podiumMode === "wins";
     const list = wins
-      ? Object.entries(champions).filter(([id, c]) => c > 0 && territories.get(id))
+      ? Object.entries(champTotals()).filter(([id, c]) => c > 0 && territories.get(id))
         .map(([id, c]) => ({ t: territories.get(id), km2: c })).sort((a, b) => b.km2 - a.km2 || a.t.name.localeCompare(b.t.name, "ko"))
       : [...state.selected].map((id) => territories.get(id)).filter(Boolean)
         .map((t) => ({ t, km2: t.km2 })).sort((a, b) => b.km2 - a.km2);
