@@ -2052,6 +2052,25 @@
   function kmText(km2) {
     return km2 >= 10000 ? `${Math.round(km2 / 10000).toLocaleString("ko-KR")}만 km²` : `${Math.round(km2).toLocaleString("ko-KR")} km²`;
   }
+  // 나라 땅 모양(국기 무늬)을 작은 그림으로 만들어요
+  let shapeSeq = 0;
+  function landShape(t, cls) {
+    const svg = d3.create("svg").attr("class", cls);
+    const b = clampBounds(path.bounds(t.feature));
+    const [[x0, y0], [x1, y1]] = b;
+    const pad = Math.max(x1 - x0, y1 - y0) * 0.04;
+    svg.attr("viewBox", `${x0 - pad} ${y0 - pad} ${x1 - x0 + pad * 2} ${y1 - y0 + pad * 2}`)
+      .attr("preserveAspectRatio", "xMidYMid meet");
+    const id = `podium-flag-${++shapeSeq}`;
+    const pat = svg.append("defs").append("pattern").attr("id", id).attr("patternUnits", "userSpaceOnUse")
+      .attr("x", x0).attr("y", y0).attr("width", Math.max(1, x1 - x0)).attr("height", Math.max(1, y1 - y0));
+    setFlag(pat.append("image").attr("preserveAspectRatio", "none"), b, t.a2);
+    svg.append("path").attr("d", t.el.attr("d"))
+      .attr("fill", customColors[t.id] || `url(#${id})`)
+      .attr("stroke", "#1f2a44").attr("stroke-width", Math.max(x1 - x0, y1 - y0) / 120);
+    return svg.node();
+  }
+
   async function showPodium() {
     const list = [...state.selected].map((id) => territories.get(id)).filter(Boolean)
       .map((t) => ({ t, km2: t.km2 })).sort((a, b) => b.km2 - a.km2);
@@ -2069,14 +2088,16 @@
       if (!it) continue;
       const col = document.createElement("div");
       col.className = `podium-col r${r}`;
-      col.innerHTML = `<img src="${FLAG(it.t.a2)}" alt=""><div class="pname">${it.t.name}</div>` +
+      col.innerHTML = `<div class="pname">${it.t.name}</div>` +
         `<div class="parea">${kmText(it.km2)}</div><div class="podium-block">${r}</div>`;
+      col.prepend(landShape(it.t, "podium-shape"));
       stage.appendChild(col);
       cols[r] = col;
     }
     for (let i = 3; i < list.length; i++) {
       const li = document.createElement("li");
-      li.innerHTML = `<b>${i + 1}위</b><img src="${FLAG(list[i].t.a2)}" alt="">${list[i].t.name}<small>${kmText(list[i].km2)}</small>`;
+      li.innerHTML = `<b>${i + 1}위</b>${list[i].t.name}<small>${kmText(list[i].km2)}</small>`;
+      li.querySelector("b").after(landShape(list[i].t, "podium-mini"));
       rest.appendChild(li);
     }
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));

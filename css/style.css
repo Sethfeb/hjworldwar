@@ -483,3 +483,6 @@ button, select, input, textarea { color: #111; }
 .podium-rest li b { width: 36px; }
 .podium-rest li img { height: 18px; border-radius: 3px; }
 .podium-rest li small { margin-left: auto; color: #333; }
+.podium-shape { width: 150px; height: 110px; overflow: visible; filter: drop-shadow(0 4px 8px rgba(0,0,0,.25)); }
+.podium-col.r1 .podium-shape { width: 170px; height: 130px; }
+.podium-mini { width: 40px; height: 28px; }
