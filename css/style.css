@@ -454,3 +454,9 @@ button, select, input, textarea { color: #111; }
 .victory-shape { width: 220px; height: 150px; overflow: visible; margin: 4px 0; filter: drop-shadow(0 4px 10px rgba(0,0,0,.25)); }
 .victory-flags.many .victory-shape { width: 140px; height: 100px; }
 .victory-shape path { stroke: #33415c; stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.real-power { margin-top: 12px; }
+.real-power-btn { width: 100%; border: 2px solid #1f2a44; background: #fff; color: #111; font-weight: 800; border-radius: 10px; padding: 8px; cursor: pointer; font: inherit; font-weight: 800; }
+.real-power-btn.on { background: #1f2a44; color: #ffd93d; }
+.real-power-note { font-size: 12px; color: #333; margin-top: 4px; }
+.rate input:disabled { background: #eef1f6; color: #111; -webkit-text-fill-color: #111; }
+.rate-tools.locked #btn-rates-all, .rate-tools.locked #btn-rates-reset, .rate-tools.locked #rates-all-value { display: none; }

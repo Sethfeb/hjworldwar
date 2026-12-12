@@ -518,7 +518,27 @@
     return id === KOREA_ID ? KOREA_RATE : DEFAULT_RATE;
   }
 
+  // ⚔️ 실제 군사력 모드: 군사력 1위 95% → 145위 10%, 순위에 없는 나라 5%
+  const MIL_KEY = "hjworldwar.realPower";
+  let realPower = (() => {
+    try {
+      return localStorage.getItem(MIL_KEY) === "1";
+    } catch {
+      return false;
+    }
+  })();
+  function militaryRate(id) {
+    const t = territories.get(id);
+    const rank = t && MILITARY_RANK[(COUNTRIES[id] || [])[0]];
+    return rank ? Math.round(95 - ((rank - 1) * 85) / 144) : 5;
+  }
+  function militaryRankText(id) {
+    const rank = MILITARY_RANK[(COUNTRIES[id] || [])[0]];
+    return rank ? `군사력 ${rank}위` : "순위 없음";
+  }
+
   function rateOf(id) {
+    if (realPower) return militaryRate(id);
     return state.rates.has(id) ? state.rates.get(id) : defaultRate(id);
   }
 
@@ -2002,6 +2022,26 @@
     }
   }
 
+  function renderRealPower() {
+    const btn = $("btn-real-power");
+    btn.classList.toggle("on", realPower);
+    btn.textContent = realPower ? "⚔️ 실제 군사력 모드 켜짐 (끄려면 누르기)" : "⚔️ 실제 군사력으로 하기";
+    $("real-power-note").textContent = realPower
+      ? "승률이 Global Firepower 2026 군사력 순위대로 정해져요 (1위 95% → 145위 10%, 순위 없는 나라 5%)"
+      : "";
+  }
+
+  function toggleRealPower() {
+    realPower = !realPower;
+    try {
+      localStorage.setItem(MIL_KEY, realPower ? "1" : "0");
+    } catch {
+      /* 무시 */
+    }
+    renderRealPower();
+    refreshSetup();
+  }
+
   // ───────────────────────── 기준으로 TOP 10 ─────────────────────────
   // 쓴 기준으로 Claude가 TOP 10 나라를 골라요. Claude를 못 쓰는 곳에서는 미리 만든 목록(TOP10)에서 찾아요
   let lastTop = null; // { label, ids, src }
@@ -2122,8 +2162,8 @@
               `<label class="color-pick" title="땅 색 고르기 (안 고르면 국기)"><input type="color" class="${customColors[t.id] ? "set" : ""}" data-color="${t.id}" value="${customColors[t.id] || "#ff6b4a"}">${customColors[t.id] ? "" : "🎨"}</label>` +
               (customColors[t.id] ? `<button class="name-undo" data-uncolor="${t.id}" title="국기로 되돌리기">🏳️</button>` : "") +
               (customNames[t.id] ? `<button class="name-undo" data-unname="${t.id}" title="원래 이름(${t.baseName})으로 되돌리기">↩️</button>` : "") +
-              `<label class="rate"><input type="number" min="0" max="100" step="5" inputmode="numeric" ` +
-              `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률">%</label>` +
+              `<label class="rate"${realPower ? ` title="${militaryRankText(t.id)}"` : ""}><input type="number" min="0" max="100" step="5" inputmode="numeric" ` +
+              `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률"${realPower ? " disabled" : ""}>%</label>` +
               (state.noAllyAttack.has(t.id)
                 ? `<button class="atk-btn no" data-atk="${t.id}" title="동맹국은 공격 안 해요 (눌러서 바꾸기)">🤝🚫</button>`
                 : `<button class="atk-btn" data-atk="${t.id}" title="동맹국도 공격할 수 있어요 (눌러서 바꾸기)">🤝⚔️</button>`) +
@@ -2140,6 +2180,7 @@
           .join("")
       : `<li class="muted">대륙을 고르거나 지도를 눌러요</li>`;
     $("rate-tools").hidden = n === 0;
+    $("rate-tools").classList.toggle("locked", realPower); // 군사력 모드에서는 승률을 못 바꿔요
     $("btn-names-reset").hidden = !Object.keys(customNames).length;
     $("btn-colors-reset").hidden = !Object.keys(customColors).length;
     renderStartAlliances();
@@ -2311,6 +2352,8 @@
     $("btn-zoom-home").onclick = () => zoomHome();
     $("btn-ally-add").onclick = addStartAlliance;
     $("top10-form").addEventListener("submit", onTop10Submit);
+    $("btn-real-power").onclick = toggleRealPower;
+    renderRealPower();
     $("team-mode").onchange = (e) => {
       state.teamMode = e.target.checked;
       if (state.teamMode && ![...state.selected].some((id) => state.teams.get(id))) {
