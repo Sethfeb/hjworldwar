@@ -521,7 +521,7 @@ button, select, input, textarea { color: #111; }
 .hide-top { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; color: #111; font-weight: 800; }
 .hide-top select { font: inherit; padding: 4px 6px; border-radius: 8px; color: #111; background: #fff; }
 .hide-seeker-ball { display: inline-block; vertical-align: middle; }
-.hide-scene { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; padding: 12px; border-radius: 14px;
+.hide-scene { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; padding: 12px; border-radius: 14px;
   background: linear-gradient(#bfe6ff 0 30%, #7cc96a 30%); }
 .hide-spot { position: relative; height: 78px; border: 0; background: none; cursor: pointer; font-size: 48px; line-height: 78px; padding: 0; }
 .hide-spot .obj { position: relative; z-index: 2; display: inline-block; transition: transform .3s; }
@@ -541,3 +541,10 @@ button, select, input, textarea { color: #111; }
 .cball .eye.l { left: 24%; } .cball .eye.r { left: 52%; }
 .cball .eye::after { content: ""; position: absolute; left: 28%; top: 25%; width: 45%; height: 50%; background: #111; border-radius: 50%; }
 @keyframes cball-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+.hide-spot { cursor: default; }
+.hide-spot:hover .obj { transform: none; }
+.hide-seeker { position: absolute; z-index: 5; transform: translate(-50%, -50%); transition: left .55s ease-in-out, top .55s ease-in-out; pointer-events: none; text-align: center; }
+.hide-seeker .lbl { display: block; font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.hide-seeker.counting .eye { transform: scaleY(.1); animation: none; }
+.hide-seeker .cball { animation: seek-bob .5s infinite alternate; }
+@keyframes seek-bob { to { transform: translateY(-4px); } }
