@@ -39,8 +39,11 @@
         <h2>대륙을 고르세요</h2>
         <div class="continents" id="continent-buttons"></div>
         <div class="top10">
-          <h3>🏆 분야별 TOP 10 나라로 하기</h3>
-          <div class="top10-buttons" id="top10-buttons"></div>
+          <h3>🏆 기준을 쓰면 그 기준의 TOP 10 나라로 해요</h3>
+          <form class="top10-form" id="top10-form">
+            <input id="top10-input" maxlength="40" placeholder="예: 축구 잘하는 나라, 피자 많이 먹는 나라" aria-label="TOP 10 기준" autocomplete="off" />
+            <button class="btn small" type="submit" id="top10-go">TOP 10</button>
+          </form>
           <div class="top10-src" id="top10-src"></div>
         </div>
         <p class="hint">지도에서 나라를 눌러 하나씩 넣거나 뺄 수도 있어요.</p>

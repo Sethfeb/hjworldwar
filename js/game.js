@@ -1798,17 +1798,84 @@
     }
   }
 
-  // 분야별 TOP 10 버튼: 누르면 그 10개 나라로 바꿔요
+  // ───────────────────────── 기준으로 TOP 10 ─────────────────────────
+  // 쓴 기준으로 Claude가 TOP 10 나라를 골라요. Claude를 못 쓰는 곳에서는 미리 만든 목록(TOP10)에서 찾아요
+  let lastTop = null; // { label, ids, src }
+  let samplePromise = null;
+  function getSample() {
+    if (!samplePromise) {
+      samplePromise = window.claude && typeof window.claude.use === "function"
+        ? Promise.race([window.claude.use("sample"), new Promise((r) => setTimeout(() => r(null), 8000))]).catch(() => null)
+        : Promise.resolve(null);
+    }
+    return samplePromise;
+  }
+
   function renderTop10() {
-    const box = $("top10-buttons");
+    const src = $("top10-src");
+    if (src.dataset.busy) return;
     const sameSet = (ids) => ids.length === state.selected.size && ids.every((id) => state.selected.has(id));
-    const active = TOP10.find((g) => sameSet(g.ids));
-    box.innerHTML = TOP10.map(
-      (g) => `<button class="top10-btn${g === active ? " on" : ""}" data-top="${g.key}">${g.label}</button>`
-    ).join("");
-    $("top10-src").textContent = active
-      ? `${active.label}: ${active.ids.map((id) => territories.get(id).name).join(", ")} (자료: ${active.src})`
+    src.classList.remove("err");
+    src.textContent = lastTop && sameSet(lastTop.ids)
+      ? `${lastTop.label}: ${lastTop.ids.map((id) => territories.get(id).name).join(", ")}${lastTop.src ? ` (${lastTop.src})` : ""}`
       : "";
+  }
+
+  function findPreset(q) {
+    const norm = (x) => x.replace(/[\s\p{Emoji_Presentation}\p{Extended_Pictographic}()]/gu, "").toLowerCase();
+    const k = norm(q);
+    const words = { 돈: "money", gdp: "money", 부자: "money", 크기: "size", 면적: "size", 큰: "size", 반도체: "chip", 쓰레기: "trash",
+      인구: "people", 사람: "people", 군사: "army", 군대: "army", 커피: "coffee", 작은: "tiny", 행복: "happy", 똑똑: "smart",
+      섬많: "islands", 섬나라: "islandnation", 자동차: "cars", 차: "cars", 로블록스: "obby", 오비: "obby", 시대: "dynasty", 왕조: "dynasty",
+      더운: "hot", 더위: "hot", 추운: "cold", 추위: "cold", 축구: "soccer" };
+    const key = Object.entries(words).find(([w]) => k.includes(w))?.[1];
+    return TOP10.find((g) => g.key === key) || TOP10.find((g) => norm(g.label).includes(k) || k.includes(norm(g.label)));
+  }
+
+  async function askTop10(q) {
+    const sample = await getSample();
+    if (!sample) return null;
+    const list = [...territories.values()].filter((t) => t.playable).map((t) => `${t.id}:${t.baseName || t.name}`).join(", ");
+    const prompt =
+      `세계 지도 게임에서 "${q}" 기준으로 TOP 10 나라를 골라 줘. 순위가 정해진 통계가 있으면 최신 자료를 쓰고, ` +
+      `없으면 그 기준에 가장 잘 맞는 나라를 골라. 반드시 아래 목록에 있는 나라만, id로 골라. 목록: ${list}\n` +
+      `JSON만 답해: {"label": "짧은 제목(이모지 1개 포함)", "ids": ["id", ...10개, 1위부터], "src": "어떤 자료나 기준으로 골랐는지 한 줄"}. ` +
+      `기준이 나쁜 뜻(혐오·차별)이면 ids를 빈 배열로.`;
+    const ans = await sample.json(prompt, { modelTier: "default" });
+    const ids = (Array.isArray(ans?.ids) ? ans.ids : []).map(String).filter((id) => territories.get(id)?.playable);
+    return { label: String(ans?.label || `🏆 ${q}`).slice(0, 30), ids: [...new Set(ids)].slice(0, 10), src: String(ans?.src || "").slice(0, 120) };
+  }
+
+  async function onTop10Submit(e) {
+    e.preventDefault();
+    const q = $("top10-input").value.trim();
+    const src = $("top10-src");
+    if (!q || state.phase !== "setup") return;
+    src.classList.remove("err");
+    src.dataset.busy = "1";
+    src.textContent = `"${q}" TOP 10 찾는 중...`;
+    $("top10-go").disabled = true;
+    let result = null;
+    try {
+      result = await askTop10(q);
+    } catch (err) {
+      result = null;
+    }
+    if (!result || result.ids.length < 2) {
+      const g = findPreset(q);
+      if (g) result = { label: g.label, ids: g.ids.filter((id) => territories.get(id)?.playable), src: `자료: ${g.src}` };
+    }
+    delete src.dataset.busy;
+    $("top10-go").disabled = false;
+    if (!result || result.ids.length < 2) {
+      src.classList.add("err");
+      src.textContent = "그 기준으로는 TOP 10을 못 찾았어요. 다른 말로 써 볼래요?";
+      return;
+    }
+    lastTop = result;
+    state.selected = new Set(result.ids);
+    refreshSetup();
+    zoomToNations([...state.selected], 900);
   }
 
   function refreshSetup() {
@@ -2039,14 +2106,7 @@
     $("search-input").addEventListener("change", () => $("map-search").requestSubmit());
     $("btn-zoom-home").onclick = () => zoomHome();
     $("btn-ally-add").onclick = addStartAlliance;
-    $("top10-buttons").addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-top]");
-      if (!btn) return;
-      const g = TOP10.find((x) => x.key === btn.dataset.top);
-      state.selected = new Set(g.ids.filter((id) => territories.get(id)?.playable));
-      refreshSetup();
-      zoomToNations([...state.selected], 900);
-    });
+    $("top10-form").addEventListener("submit", onTop10Submit);
     $("team-mode").onchange = (e) => {
       state.teamMode = e.target.checked;
       if (state.teamMode && ![...state.selected].some((id) => state.teams.get(id))) {
