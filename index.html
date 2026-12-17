@@ -224,6 +224,13 @@
       <p class="podium-sub" id="podium-sub"></p>
       <div class="podium-stage" id="podium-stage"></div>
       <ol class="podium-rest" id="podium-rest"></ol>
+      <form class="champ-edit" id="champ-edit" hidden>
+        <span>✏️ 우승 횟수 바꾸기</span>
+        <select id="champ-edit-country" aria-label="나라"></select>
+        <input type="number" id="champ-edit-count" min="0" max="99999" step="1" aria-label="우승 횟수">
+        <span>번</span>
+        <button class="btn small" type="submit">바꾸기</button>
+      </form>
       <div class="victory-buttons">
         <button class="btn primary" id="btn-podium-again">🔁 다시 보기</button>
         <button class="btn ghost" id="btn-champ-reset" hidden>🗑️ 우승 기록 지우기</button>

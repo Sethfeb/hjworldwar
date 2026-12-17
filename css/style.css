@@ -560,3 +560,6 @@ button, select, input, textarea { color: #111; }
 .hide-spot.pickable:not([data-hider]):hover .obj { transform: scale(1.15); }
 .hide-spot.pickable[data-hider] { opacity: .7; }
 .champ-btn { border-color: #e0a800; background: #fff3c4; }
+.champ-edit { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 12px; color: #111; font-weight: 700; }
+.champ-edit select, .champ-edit input { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid #aab; color: #111; background: #fff; }
+.champ-edit input { width: 80px; }

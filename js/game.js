@@ -2097,6 +2097,28 @@
     }
   }
 
+  // ✏️ 우승 횟수 직접 바꾸기
+  function fillChampEdit() {
+    const sel = $("champ-edit-country");
+    const keep = sel.value;
+    const totals = champTotals();
+    sel.innerHTML = [...territories.values()].filter((t) => t.playable)
+      .sort((a, b) => (totals[b.id] || 0) - (totals[a.id] || 0) || a.name.localeCompare(b.name, "ko"))
+      .map((t) => `<option value="${t.id}">${t.name}${totals[t.id] ? ` (${totals[t.id]}번)` : ""}</option>`).join("");
+    sel.value = keep && territories.get(keep) ? keep : sel.options[0]?.value;
+    $("champ-edit-count").value = totals[sel.value] || 0;
+  }
+  function setChampCount(id, total) {
+    const v = Math.max(0, Math.min(99999, Math.round(Number(total) || 0)));
+    champions[id] = v - (CHAMP_BASE[id] || 0);
+    if (!champions[id]) delete champions[id];
+    try {
+      localStorage.setItem(CHAMP_KEY, JSON.stringify(champions));
+    } catch {
+      /* 무시 */
+    }
+  }
+
   let podiumMode = "size";
   async function showPodium(mode) {
     podiumMode = mode === "wins" ? "wins" : podiumMode === "wins" && mode === undefined ? "wins" : "size";
@@ -2109,6 +2131,8 @@
     const fmt = wins ? (c) => `🏆 ${c}번 우승` : kmText;
     $("podium-title").textContent = wins ? "🏆 우승 랭킹" : "🏅 땅 크기 포디움";
     $("btn-champ-reset").hidden = !wins;
+    $("champ-edit").hidden = !wins;
+    if (wins) fillChampEdit();
     const run = ++podiumRun;
     $("podium").hidden = false;
     $("podium-stage").innerHTML = "";
@@ -2733,6 +2757,12 @@
     $("btn-real-power").onclick = toggleRealPower;
     $("btn-podium").onclick = () => showPodium("size");
     $("btn-champs").onclick = () => showPodium("wins");
+    $("champ-edit-country").onchange = () => ($("champ-edit-count").value = champTotals()[$("champ-edit-country").value] || 0);
+    $("champ-edit").addEventListener("submit", (e) => {
+      e.preventDefault();
+      setChampCount($("champ-edit-country").value, $("champ-edit-count").value);
+      showPodium("wins");
+    });
     $("btn-podium-again").onclick = () => showPodium();
     $("btn-champ-reset").onclick = () => {
       const btn = $("btn-champ-reset");
