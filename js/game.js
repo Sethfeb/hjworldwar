@@ -1128,12 +1128,18 @@
         ctx.translate(R * 0.55, 0);
         ctx.rotate(-(mid + wheel.rot - Math.PI / 2));
         if (s.a2) {
-          const img = flagImg(s.a2);
-          if (img.complete && img.naturalWidth) {
-            ctx.drawImage(img, -27, -38, 54, 36);
-            ctx.strokeStyle = "rgba(0,0,0,0.2)";
-            ctx.lineWidth = 1;
-            ctx.strokeRect(-27, -38, 54, 36);
+          // 합체한 칸(대조선공화국)은 국기 두 개를 나란히
+          const flags = s.a2b ? [[s.a2, -50], [s.a2b, 2]] : [[s.a2, -27]];
+          const fw = s.a2b ? 48 : 54;
+          const fh = s.a2b ? 32 : 36;
+          for (const [code, x] of flags) {
+            const img = flagImg(code);
+            if (img.complete && img.naturalWidth) {
+              ctx.drawImage(img, x, -38 + (36 - fh), fw, fh);
+              ctx.strokeStyle = "rgba(0,0,0,0.2)";
+              ctx.lineWidth = 1;
+              ctx.strokeRect(x, -38 + (36 - fh), fw, fh);
+            }
           }
         }
         ctx.font = "800 16px 'Apple SD Gothic Neo', sans-serif";
@@ -1147,6 +1153,13 @@
         ctx.textAlign = "right";
         ctx.font = `700 ${n <= 16 ? 13 : 10}px 'Apple SD Gothic Neo', sans-serif`;
         ctx.fillText(s.label, R - 8, 4);
+        if (s.a2b) {
+          // 합체한 칸은 안쪽에 남북한 국기를 작게 그려요
+          [s.a2, s.a2b].forEach((code, j) => {
+            const img = flagImg(code);
+            if (img.complete && img.naturalWidth) ctx.drawImage(img, 26 + j * 20, -6, 18, 12);
+          });
+        }
       }
       ctx.restore();
     }
@@ -1389,6 +1402,19 @@
     return [...state.nations.values()].filter((n) => n.alive);
   }
 
+  // 차례 룰렛: 남북한이 둘 다 살아 있으면 한 칸("대조선공화국")으로 합쳐요
+  function turnSegs(alive) {
+    const koreaBoth = alive.some((n) => n.id === KOREA_ID) && alive.some((n) => n.id === NORTH_KOREA_ID);
+    const pool = koreaBoth ? alive.filter((n) => n.id !== NORTH_KOREA_ID) : alive;
+    const segs = nationSegs(pool);
+    if (koreaBoth) {
+      const seg = segs.find((g) => g.id === KOREA_ID);
+      seg.label = MERGED_KOREA_NAME;
+      seg.a2b = state.nations.get(NORTH_KOREA_ID).a2; // 북한 국기도 같이 그려요
+    }
+    return { koreaBoth, pool, segs };
+  }
+
   function nationSegs(list) {
     return list.map((n, i) => ({
       id: n.id,
@@ -1595,13 +1621,7 @@
 
     // 1) 이번 차례 나라 뽑기
     // 남북한은 합체! 둘 다 살아 있으면 룰렛에서 한 칸("대조선공화국")으로 같이 움직여요 (눈·국기는 따로)
-    const koreaBoth = alive.some((n) => n.id === KOREA_ID) && alive.some((n) => n.id === NORTH_KOREA_ID);
-    const pool = koreaBoth ? alive.filter((n) => n.id !== NORTH_KOREA_ID) : alive;
-    const segs = nationSegs(pool);
-    if (koreaBoth) {
-      const seg = segs.find((g) => g.id === KOREA_ID);
-      seg.label = MERGED_KOREA_NAME;
-    }
+    const { koreaBoth, pool, segs } = turnSegs(alive);
     const ai = await step(spinWheel("이번 차례는?", segs, `${pool.length}개 중 하나`));
     const actor = pool[ai];
     await step(wait(600));
@@ -2710,7 +2730,7 @@
     renderInfo();
     updateHud();
     showStage("준비!", "곧 룰렛이 돌아가요");
-    setSegments(nationSegs(aliveNations()));
+    setSegments(turnSegs(aliveNations()).segs);
     runGame(token);
   }
 
