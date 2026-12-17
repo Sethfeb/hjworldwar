@@ -169,6 +169,7 @@
 
   // 언제나 동맹인 나라들 (둘 다 참가하면 자동으로 동맹, 뺄 수 없어요)
   const FIXED_ALLIANCES = [[KOREA_ID, NORTH_KOREA_ID]];
+  const MERGED_KOREA_NAME = "대조선공화국"; // 남북한 합체 이름
   const isFixedPair = (p) => FIXED_ALLIANCES.some((f) => samePair(f, p));
 
   // 고른 나라들 사이의 시작 동맹만 쓰여요 (고정 동맹이 맨 앞)
@@ -1593,14 +1594,22 @@
     }
 
     // 1) 이번 차례 나라 뽑기
-    const segs = nationSegs(alive);
-    const ai = await step(spinWheel("이번 차례는?", segs, `${alive.length}개 나라 중 하나`));
-    const actor = alive[ai];
+    // 남북한은 합체! 둘 다 살아 있으면 룰렛에서 한 칸("대조선공화국")으로 같이 움직여요 (눈·국기는 따로)
+    const koreaBoth = alive.some((n) => n.id === KOREA_ID) && alive.some((n) => n.id === NORTH_KOREA_ID);
+    const pool = koreaBoth ? alive.filter((n) => n.id !== NORTH_KOREA_ID) : alive;
+    const segs = nationSegs(pool);
+    if (koreaBoth) {
+      const seg = segs.find((g) => g.id === KOREA_ID);
+      seg.label = MERGED_KOREA_NAME;
+    }
+    const ai = await step(spinWheel("이번 차례는?", segs, `${pool.length}개 중 하나`));
+    const actor = pool[ai];
     await step(wait(600));
 
     // 2) 그 나라로 확대
-    setFocus([actor.id]);
-    await step(zoomToNations([actor.id], 1100));
+    const crew = koreaBoth && actor.id === KOREA_ID ? [KOREA_ID, NORTH_KOREA_ID] : [actor.id];
+    setFocus(crew);
+    await step(zoomToNations(crew, 1100));
 
     // 3) 행동 룰렛: 전쟁 / 동맹 / 식민지 풀어주기 / 파워 업 / 파워 다운
     const forcedWar = state.allianceStreak >= MAX_ALLIANCE_STREAK;
@@ -1956,7 +1965,9 @@
     const team = teamOf(list[0].id);
     const oneTeam = team && list.every((n) => teamOf(n.id) === team);
     const names = list.map((n) => n.name).join(" & ");
-    $("victory-title").textContent = oneTeam ? `${team}팀 승리!` : `${names} 공동 승리!`;
+    const koreaPair = list.length === 2 && list.every((n) => n.id === KOREA_ID || n.id === NORTH_KOREA_ID);
+    $("victory-title").textContent = oneTeam ? `${team}팀 승리!`
+      : koreaPair ? `${MERGED_KOREA_NAME} ${state.area || "세계"} 통일!` : `${names} 공동 승리!`;
     const wins = list.reduce((sum, n) => sum + n.wins, 0);
     $("victory-sub").textContent =
       (oneTeam ? `${names} · ` : "") +
@@ -2064,9 +2075,11 @@
     svg.attr("viewBox", `${x0 - pad} ${y0 - pad} ${x1 - x0 + pad * 2} ${y1 - y0 + pad * 2}`)
       .attr("preserveAspectRatio", "xMidYMid meet");
     const id = `podium-flag-${++shapeSeq}`;
+    // 국기는 가장 큰 덩어리(본토) 가운데에 맞춰요 (제주도·독도 때문에 태극이 치우치지 않게)
+    const fb = clampBounds(path.bounds(largestPart(t.feature)));
     const pat = svg.append("defs").append("pattern").attr("id", id).attr("patternUnits", "userSpaceOnUse")
-      .attr("x", x0).attr("y", y0).attr("width", Math.max(1, x1 - x0)).attr("height", Math.max(1, y1 - y0));
-    setFlag(pat.append("image").attr("preserveAspectRatio", "none"), b, t.a2);
+      .attr("x", fb[0][0]).attr("y", fb[0][1]).attr("width", Math.max(1, fb[1][0] - fb[0][0])).attr("height", Math.max(1, fb[1][1] - fb[0][1]));
+    setFlag(pat.append("image").attr("preserveAspectRatio", "none"), fb, t.a2);
     svg.append("path").attr("d", t.el.attr("d"))
       .attr("fill", customColors[t.id] || `url(#${id})`)
       .attr("stroke", "#1f2a44").attr("stroke-width", Math.max(x1 - x0, y1 - y0) / 120);
