@@ -2087,24 +2087,40 @@
   }
   // 나라 땅 모양(국기 무늬)을 작은 그림으로 만들어요
   let shapeSeq = 0;
+  // t.parts가 있으면(대조선공화국) 여러 나라를 한 그림에 각자 국기로 그려요
   function landShape(t, cls) {
     const svg = d3.create("svg").attr("class", cls);
-    const b = clampBounds(path.bounds(t.feature));
-    const [[x0, y0], [x1, y1]] = b;
+    const parts = t.parts || [t];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of parts) {
+      const [[a0, b0], [a1, b1]] = clampBounds(path.bounds(p.feature));
+      x0 = Math.min(x0, a0); y0 = Math.min(y0, b0); x1 = Math.max(x1, a1); y1 = Math.max(y1, b1);
+    }
     const pad = Math.max(x1 - x0, y1 - y0) * 0.04;
     svg.attr("viewBox", `${x0 - pad} ${y0 - pad} ${x1 - x0 + pad * 2} ${y1 - y0 + pad * 2}`)
       .attr("preserveAspectRatio", "xMidYMid meet");
-    const id = `podium-flag-${++shapeSeq}`;
-    // 국기는 가장 큰 덩어리(본토) 가운데에 맞춰요 (제주도·독도 때문에 태극이 치우치지 않게)
-    const fb = clampBounds(path.bounds(largestPart(t.feature)));
-    const pat = svg.append("defs").append("pattern").attr("id", id).attr("patternUnits", "userSpaceOnUse")
-      .attr("x", fb[0][0]).attr("y", fb[0][1]).attr("width", Math.max(1, fb[1][0] - fb[0][0])).attr("height", Math.max(1, fb[1][1] - fb[0][1]));
-    setFlag(pat.append("image").attr("preserveAspectRatio", "none"), fb, t.a2);
-    svg.append("path").attr("d", t.el.attr("d"))
-      .attr("fill", customColors[t.id] || `url(#${id})`)
-      .attr("stroke", "#1f2a44").attr("stroke-width", Math.max(x1 - x0, y1 - y0) / 120);
+    const defs = svg.append("defs");
+    for (const p of parts) {
+      const id = `podium-flag-${++shapeSeq}`;
+      // 국기는 가장 큰 덩어리(본토) 가운데에 맞춰요 (제주도·독도 때문에 태극이 치우치지 않게)
+      const fb = clampBounds(path.bounds(largestPart(p.feature)));
+      const pat = defs.append("pattern").attr("id", id).attr("patternUnits", "userSpaceOnUse")
+        .attr("x", fb[0][0]).attr("y", fb[0][1]).attr("width", Math.max(1, fb[1][0] - fb[0][0])).attr("height", Math.max(1, fb[1][1] - fb[0][1]));
+      setFlag(pat.append("image").attr("preserveAspectRatio", "none"), fb, p.a2);
+      svg.append("path").attr("d", p.el.attr("d"))
+        .attr("fill", customColors[p.id] || `url(#${id})`)
+        .attr("stroke", "#1f2a44").attr("stroke-width", Math.max(x1 - x0, y1 - y0) / 120);
+    }
     return svg.node();
   }
+
+  // 대조선공화국 (우승 랭킹에서 남북한을 한 줄로)
+  function mergedKorea() {
+    const kr = territories.get(KOREA_ID);
+    const kp = territories.get(NORTH_KOREA_ID);
+    return { id: KOREA_ID, name: MERGED_KOREA_NAME, a2: kr.a2, parts: [kr, kp] };
+  }
+  const champT = (id) => (id === KOREA_ID ? mergedKorea() : territories.get(id));
 
   // 🏆 우승 기록 (게임에서 이긴 횟수, 이 브라우저에 저장)
   const CHAMP_KEY = "hjworldwar.champions";
@@ -2118,11 +2134,16 @@
   const CHAMP_BASE = { [KOREA_ID]: 100 }; // 대한민국은 우승 100번부터 시작
   function champTotals() {
     const out = { ...CHAMP_BASE };
-    for (const [id, c] of Object.entries(champions)) out[id] = (out[id] || 0) + c;
+    for (const [id, c] of Object.entries(champions)) {
+      const key = id === NORTH_KOREA_ID ? KOREA_ID : id; // 북한 우승은 대조선공화국으로 합쳐요
+      out[key] = (out[key] || 0) + c;
+    }
     return out;
   }
   function recordChampions(ids) {
-    for (const id of ids) champions[id] = (champions[id] || 0) + 1;
+    // 남북한은 대조선공화국 하나로 세요 (같이 이기면 1번)
+    const keys = new Set(ids.map((id) => (id === NORTH_KOREA_ID ? KOREA_ID : id)));
+    for (const id of keys) champions[id] = (champions[id] || 0) + 1;
     try {
       localStorage.setItem(CHAMP_KEY, JSON.stringify(champions));
     } catch {
@@ -2135,7 +2156,7 @@
     const sel = $("champ-edit-country");
     const keep = sel.value;
     const totals = champTotals();
-    sel.innerHTML = [...territories.values()].filter((t) => t.playable)
+    sel.innerHTML = [...territories.values()].filter((t) => t.playable && t.id !== NORTH_KOREA_ID).map((t) => champT(t.id))
       .sort((a, b) => (totals[b.id] || 0) - (totals[a.id] || 0) || a.name.localeCompare(b.name, "ko"))
       .map((t) => `<option value="${t.id}">${t.name}${totals[t.id] ? ` (${totals[t.id]}번)` : ""}</option>`).join("");
     sel.value = keep && territories.get(keep) ? keep : sel.options[0]?.value;
@@ -2143,6 +2164,7 @@
   }
   function setChampCount(id, total) {
     const v = Math.max(0, Math.min(99999, Math.round(Number(total) || 0)));
+    if (id === KOREA_ID) delete champions[NORTH_KOREA_ID]; // 대조선공화국은 한 줄
     champions[id] = v - (CHAMP_BASE[id] || 0);
     if (!champions[id]) delete champions[id];
     try {
@@ -2158,7 +2180,7 @@
     const wins = podiumMode === "wins";
     const list = wins
       ? Object.entries(champTotals()).filter(([id, c]) => c > 0 && territories.get(id))
-        .map(([id, c]) => ({ t: territories.get(id), km2: c })).sort((a, b) => b.km2 - a.km2 || a.t.name.localeCompare(b.t.name, "ko"))
+        .map(([id, c]) => ({ t: champT(id), km2: c })).sort((a, b) => b.km2 - a.km2 || a.t.name.localeCompare(b.t.name, "ko"))
       : [...state.selected].map((id) => territories.get(id)).filter(Boolean)
         .map((t) => ({ t, km2: t.km2 })).sort((a, b) => b.km2 - a.km2);
     const fmt = wins ? (c) => `🏆 ${c}번 우승` : kmText;
