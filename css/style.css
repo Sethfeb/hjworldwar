@@ -598,10 +598,10 @@ body.champ-map-mode .land.pickable { cursor: pointer; }
 .intro-area { margin-top: 10px; font: 900 clamp(24px, 4vw, 52px)/1.1 "Arial Black", sans-serif; letter-spacing: .12em; color: #fff;
   text-shadow: 0 3px 10px rgba(0,0,0,.7); }
 .intro-count { margin-top: 10px; font: 800 clamp(13px, 1.6vw, 20px) "Arial Black", sans-serif; letter-spacing: .25em; color: #ffb3a1; }
-.intro.play .intro-title { animation: intro-slam calc(var(--intro-ms, 2600ms) * .35) cubic-bezier(.2,1.6,.4,1) both; }
-.intro.play .intro-area { animation: intro-up calc(var(--intro-ms, 2600ms) * .3) ease-out calc(var(--intro-ms, 2600ms) * .25) both; }
-.intro.play .intro-count { animation: intro-up calc(var(--intro-ms, 2600ms) * .3) ease-out calc(var(--intro-ms, 2600ms) * .4) both; }
-.intro.play { animation: intro-out calc(var(--intro-ms, 2600ms) * .2) ease-in calc(var(--intro-ms, 2600ms) * .8) both; }
+.intro.play .intro-title { animation: intro-slam .9s cubic-bezier(.2,1.6,.4,1) both; }
+.intro.play .intro-area { animation: intro-up .7s ease-out .7s both; }
+.intro.play .intro-count { animation: intro-up .7s ease-out 1.2s both; }
+.intro.play { animation: intro-out .6s ease-in calc(var(--intro-ms, 8000ms) - .6s) both; }
 @keyframes intro-slam { from { transform: scale(3); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes intro-up { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes intro-out { to { opacity: 0; } }
