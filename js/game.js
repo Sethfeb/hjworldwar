@@ -630,7 +630,12 @@
         .attr("data-id", t.id)
         .attr("d", path(f))
         .classed("pickable", t.playable)
-        .on("click", () => onLandClick(t))
+        .on("click", (e) => onLandClick(t, e))
+        .on("contextmenu", (e) => {
+          if (!champMapMode) return;
+          e.preventDefault();
+          bumpChamp(t, -1, e);
+        })
         .on("mousemove", (e) => showTooltip(e, t))
         .on("mouseleave", hideTooltip);
 
@@ -1018,6 +1023,10 @@
     const owner = state.owner.get(t.id);
     let text = t.name;
     if (t.polar) text += " (대륙)";
+    else if (champMapMode && t.playable) {
+      const id = t.id === NORTH_KOREA_ID ? KOREA_ID : t.id;
+      text = `${champT(id).name} 🏆 ${champTotals()[id] || 0}번`;
+    }
     else if (!t.playable) text += " (게임에 없는 땅)";
     else if (state.phase !== "setup" && owner && owner !== t.id) text += ` → 지금은 ${state.nations.get(owner).name} 땅`;
     else if (state.phase === "setup") text += state.selected.has(t.id) ? " (참여 중)" : " (눌러서 참여)";
@@ -2664,7 +2673,37 @@
     if (e.type === "change") input.value = v;
   }
 
-  function onLandClick(t) {
+  // 🗺️ 지도에서 눌러서 우승 횟수 바꾸기
+  let champMapMode = false;
+  function bumpChamp(t, dir, e) {
+    if (!t.playable) return;
+    const step = Math.max(1, Math.round(Number($("champ-map-step").value) || 1)) * dir;
+    const id = t.id === NORTH_KOREA_ID ? KOREA_ID : t.id;
+    const now = Math.max(0, (champTotals()[id] || 0) + step);
+    setChampCount(id, now);
+    const rect = mapArea.getBoundingClientRect();
+    const pop = document.createElement("div");
+    pop.className = "champ-pop";
+    pop.textContent = `${champT(id).name} ${dir > 0 ? "+" : ""}${step} → 🏆${now}`;
+    pop.style.left = `${e.clientX - rect.left}px`;
+    pop.style.top = `${e.clientY - rect.top}px`;
+    mapArea.appendChild(pop);
+    setTimeout(() => pop.remove(), 1000);
+    showTooltip(e, t); // 툴팁 숫자도 바로 바꿔요
+    SOUND.sfx.tick();
+  }
+  function setChampMapMode(on) {
+    champMapMode = on;
+    document.body.classList.toggle("champ-map-mode", on);
+    $("champ-map-bar").hidden = !on;
+    if (on) {
+      podiumRun++;
+      $("podium").hidden = true;
+    } else showPodium("wins");
+  }
+
+  function onLandClick(t, e) {
+    if (champMapMode) return e && bumpChamp(t, 1, e);
     if (state.phase !== "setup" || !t.playable) return;
     state.selected.has(t.id) ? state.selected.delete(t.id) : state.selected.add(t.id);
     refreshSetup();
@@ -2674,6 +2713,10 @@
     const rect = mapArea.getBoundingClientRect();
     let text = t.name;
     if (t.polar) text += " (대륙)";
+    else if (champMapMode && t.playable) {
+      const id = t.id === NORTH_KOREA_ID ? KOREA_ID : t.id;
+      text = `${champT(id).name} 🏆 ${champTotals()[id] || 0}번`;
+    }
     else if (!t.playable) text += " (참여 안 함)";
     else if (state.phase !== "setup") {
       const owner = state.owner.get(t.id);
@@ -2846,6 +2889,8 @@
     $("btn-real-power").onclick = toggleRealPower;
     $("btn-podium").onclick = () => showPodium("size");
     $("btn-champs").onclick = () => showPodium("wins");
+    $("btn-champ-map").onclick = () => setChampMapMode(true);
+    $("btn-champ-map-done").onclick = () => setChampMapMode(false);
     $("btn-champ-bulk").onclick = () => {
       const box = $("champ-bulk");
       box.hidden = !box.hidden;

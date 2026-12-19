@@ -583,3 +583,10 @@ button, select, input, textarea { color: #111; }
 .champ-bulk-list label span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .champ-bulk-list input { width: 64px; font: inherit; padding: 2px 4px; border-radius: 6px; border: 1px solid #aab; color: #111; background: #fff; }
 .champ-bulk-list input.changed { background: #fff3c4; }
+.champ-map-bar { position: absolute; left: 50%; bottom: 14px; width: max-content; max-width: 94%; transform: translateX(-50%); z-index: 6; background: #fff8dc; border: 2px solid #e0a800;
+  border-radius: 12px; padding: 8px 12px; color: #111; font-weight: 700; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
+.champ-map-bar input { width: 56px; font: inherit; padding: 2px 4px; border-radius: 6px; border: 1px solid #aab; color: #111; background: #fff; }
+.champ-pop { position: absolute; z-index: 7; pointer-events: none; font-weight: 900; font-size: 18px; color: #fff; text-shadow: 0 2px 3px #000;
+  transform: translate(-50%, -50%); animation: champ-pop 1s ease-out forwards; white-space: nowrap; }
+@keyframes champ-pop { to { transform: translate(-50%, -160%); opacity: 0; } }
+body.champ-map-mode .land.pickable { cursor: pointer; }

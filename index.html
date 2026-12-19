@@ -164,6 +164,11 @@
         <button class="btn small ghost" type="button" id="btn-zoom-home" title="세계 전체 보기">🌍</button>
       </form>
       <div class="search-note" id="search-note" hidden></div>
+      <div class="champ-map-bar" id="champ-map-bar" hidden>
+        🏆 나라를 누르면 우승 <b>+1</b> · 오른쪽 클릭하면 <b>-1</b>
+        <label>한 번에 <input type="number" id="champ-map-step" min="1" max="1000" value="1">번씩</label>
+        <button class="btn small primary" type="button" id="btn-champ-map-done">✅ 끝내고 랭킹 보기</button>
+      </div>
       <div class="tooltip" id="tooltip" hidden></div>
       <div class="loading" id="loading">지도를 불러오는 중…</div>
     </section>
@@ -231,6 +236,7 @@
         <span>번</span>
         <button class="btn small" type="submit">바꾸기</button>
         <button class="btn small" type="button" id="btn-champ-bulk">📋 한꺼번에 바꾸기</button>
+        <button class="btn small" type="button" id="btn-champ-map">🗺️ 지도에서 눌러서 바꾸기</button>
       </form>
       <div class="champ-bulk" id="champ-bulk" hidden>
         <div class="champ-bulk-top">
