@@ -1622,7 +1622,7 @@
     void el.offsetWidth; // 애니메이션 다시 시작
     el.classList.add("play");
     SOUND.sfx.final();
-    const ms = Math.max(900, 2600 / Math.sqrt(state.speed));
+    const ms = 8000; // 8초 동안 보여줘요
     el.style.setProperty("--intro-ms", `${ms}ms`);
     return new Promise((r) => setTimeout(() => {
       el.hidden = true;
