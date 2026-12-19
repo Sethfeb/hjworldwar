@@ -2091,10 +2091,21 @@
   function landShape(t, cls) {
     const svg = d3.create("svg").attr("class", cls);
     const parts = t.parts || [t];
+    // 본토 근처 땅만 보이게 맞춰요 (프랑스령 기아나·스발바르처럼 멀리 떨어진 섬 때문에 작아지지 않게)
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const p of parts) {
-      const [[a0, b0], [a1, b1]] = clampBounds(path.bounds(p.feature));
+    const grow = ([[a0, b0], [a1, b1]]) => {
       x0 = Math.min(x0, a0); y0 = Math.min(y0, b0); x1 = Math.max(x1, a1); y1 = Math.max(y1, b1);
+    };
+    for (const p of parts) {
+      const main = clampBounds(path.bounds(largestPart(p.feature)));
+      grow(main);
+      const span = Math.max(main[1][0] - main[0][0], main[1][1] - main[0][1]);
+      const polys = p.feature.geometry.type === "MultiPolygon" ? p.feature.geometry.coordinates : [];
+      for (const coords of polys) {
+        const bb = clampBounds(path.bounds({ type: "Feature", geometry: { type: "Polygon", coordinates: coords } }));
+        const gap = Math.max(main[0][0] - bb[1][0], bb[0][0] - main[1][0], main[0][1] - bb[1][1], bb[0][1] - main[1][1]);
+        if (gap < span * 0.35) grow(bb);
+      }
     }
     const pad = Math.max(x1 - x0, y1 - y0) * 0.04;
     svg.attr("viewBox", `${x0 - pad} ${y0 - pad} ${x1 - x0 + pad * 2} ${y1 - y0 + pad * 2}`)
@@ -2205,18 +2216,21 @@
     stage.innerHTML = "";
     rest.innerHTML = "";
     const cols = [];
-    for (const r of [2, 1, 3]) {
+    // 포디움에는 10위까지: 가운데 1등, 양옆으로 2·3등 … (9 7 5 3 1 2 4 6 8 10)
+    const onStage = Math.min(10, list.length);
+    stage.style.setProperty("--n", onStage);
+    const order = [9, 7, 5, 3, 1, 2, 4, 6, 8, 10].filter((r) => r <= onStage);
+    for (const r of order) {
       const it = list[r - 1];
-      if (!it) continue;
       const col = document.createElement("div");
-      col.className = `podium-col r${r}`;
+      col.className = `podium-col r${Math.min(r, 4)}`;
       col.innerHTML = `<div class="pname">${it.t.name}</div>` +
-        `<div class="parea">${fmt(it.km2)}</div><div class="podium-block">${r}</div>`;
+        `<div class="parea">${fmt(it.km2)}</div><div class="podium-block" style="height:${Math.round(170 - (r - 1) * 13)}px">${r}</div>`;
       col.prepend(landShape(it.t, "podium-shape"));
       stage.appendChild(col);
       cols[r] = col;
     }
-    for (let i = 3; i < list.length; i++) {
+    for (let i = onStage; i < list.length; i++) {
       const li = document.createElement("li");
       li.innerHTML = `<b>${i + 1}위</b>${list[i].t.name}<small>${fmt(list[i].km2)}</small>`;
       li.querySelector("b").after(landShape(list[i].t, "podium-mini"));
@@ -2224,19 +2238,20 @@
     }
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     await pause(400);
-    // 작은 나라부터: 꼴찌 → … → 4위, 그다음 3등 → 2등 → 1등
+    // 낮은 순위부터: 꼴찌 → … → 11위, 그다음 포디움 10위 → … → 2위 → 1위
     for (const li of [...rest.children].reverse()) {
       if (run !== podiumRun) break;
       li.classList.add("show");
       SOUND.sfx.tick();
-      await pause(350);
+      await pause(300);
     }
-    for (const r of [3, 2, 1]) {
+    for (let r = onStage; r >= 1; r--) {
       if (run !== podiumRun || !cols[r]) continue;
-      await pause(r === 1 ? 1300 : 800);
+      await pause(r === 1 ? 1300 : r <= 3 ? 800 : 450);
       if (run !== podiumRun) break;
       cols[r].classList.add("show");
-      SOUND.sfx.pick();
+      if (r <= 3) SOUND.sfx.pick();
+      else SOUND.sfx.tick();
     }
     if (run === podiumRun) {
       $("podium-sub").textContent = `1등은 ${list[0].t.name}! (${fmt(list[0].km2)})`;

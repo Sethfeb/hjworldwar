@@ -464,7 +464,7 @@ button, select, input, textarea { color: #111; }
 /* 🏅 땅 크기 포디움 미니게임 */
 .podium-btn { width: 100%; margin-top: 8px; border: 2px solid #c9a227; background: #fff8dc; color: #111; font: inherit; font-weight: 800; border-radius: 10px; padding: 8px; cursor: pointer; }
 .podium-btn:disabled { opacity: .5; cursor: default; }
-.podium-card { width: min(640px, 92vw); max-height: 92vh; overflow: auto; }
+.podium-card { width: min(1100px, 96vw); max-height: 92vh; overflow: auto; }
 .podium-sub { color: #333; margin: 4px 0 12px; }
 .podium-stage { display: flex; align-items: flex-end; justify-content: center; gap: 10px; min-height: 300px; }
 .podium-col { width: 160px; display: flex; flex-direction: column; align-items: center; opacity: 0; transform: translateY(40px); transition: opacity .5s, transform .5s cubic-bezier(.2,1.4,.4,1); }
@@ -563,3 +563,13 @@ button, select, input, textarea { color: #111; }
 .champ-edit { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 12px; color: #111; font-weight: 700; }
 .champ-edit select, .champ-edit input { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid #aab; color: #111; background: #fff; }
 .champ-edit input { width: 80px; }
+/* 10위까지 포디움 */
+.podium-stage { gap: 6px; min-height: 320px; }
+.podium-stage .podium-col { width: calc(min(1040px, 92vw) / var(--n, 3) - 6px); max-width: 160px; min-width: 0; }
+.podium-col .pname { font-size: clamp(11px, 1.3vw, 15px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.podium-col .parea { font-size: 11px; white-space: nowrap; }
+.podium-stage .podium-shape { width: 100%; max-width: 150px; height: 90px; }
+.podium-stage .podium-col.r1 .podium-shape { height: 120px; max-width: 170px; }
+.podium-col .podium-block { font-size: clamp(18px, 3vw, 40px); }
+.podium-col.r4 .podium-block { background: linear-gradient(#8fb8ff, #4d7fd6); }
+.podium-shape, .podium-mini, .char-shape { overflow: hidden; }
