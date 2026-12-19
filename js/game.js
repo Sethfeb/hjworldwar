@@ -1601,10 +1601,40 @@
     return alive.length > 1 && (allFriendly(alive) || alive.every((n) => !warTargets(n).length));
   }
 
+  // 시작 타이틀: BATTLE ROYALE · AFRICA 처럼 영어로 크게
+  const AREA_EN = {
+    세계: "WORLD", 아시아: "ASIA", 유럽: "EUROPE", 아프리카: "AFRICA", 북아메리카: "NORTH AMERICA", 남아메리카: "SOUTH AMERICA",
+    오세아니아: "OCEANIA", 동아시아: "EAST ASIA", 동남아시아: "SOUTHEAST ASIA", 남아시아: "SOUTH ASIA", 중앙아시아: "CENTRAL ASIA",
+    서아시아: "WEST ASIA", "북아시아(러시아)": "NORTH ASIA", 북유럽: "NORTHERN EUROPE", 서유럽: "WESTERN EUROPE", 남유럽: "SOUTHERN EUROPE",
+    동유럽: "EASTERN EUROPE", 북아프리카: "NORTH AFRICA", 서아프리카: "WEST AFRICA", 중앙아프리카: "CENTRAL AFRICA", 동아프리카: "EAST AFRICA",
+    남아프리카: "SOUTHERN AFRICA", 북미: "NORTH AMERICA", "중앙아메리카·카리브": "CENTRAL AMERICA & CARIBBEAN", 태평양: "PACIFIC OCEAN",
+    대서양: "ATLANTIC OCEAN", 인도양: "INDIAN OCEAN", 북극해: "ARCTIC OCEAN", 지중해: "MEDITERRANEAN SEA", 흑해: "BLACK SEA",
+    카스피해: "CASPIAN SEA", 홍해: "RED SEA", 페르시아만: "PERSIAN GULF", 발트해: "BALTIC SEA", 카리브해: "CARIBBEAN SEA",
+    남중국해: "SOUTH CHINA SEA", "바다 없는 나라": "LANDLOCKED",
+  };
+  const areaEn = (ko) => (ko || "세계").split("·").map((x) => AREA_EN[x] || AREA_EN[ko] || x).join(" + ");
+  function showIntro() {
+    const el = $("intro");
+    $("intro-area").textContent = AREA_EN[state.area] || areaEn(state.area);
+    $("intro-count").textContent = `${state.nations.size} NATIONS · 1 WINNER`;
+    el.hidden = false;
+    el.classList.remove("play");
+    void el.offsetWidth; // 애니메이션 다시 시작
+    el.classList.add("play");
+    SOUND.sfx.final();
+    const ms = Math.max(900, 2600 / Math.sqrt(state.speed));
+    el.style.setProperty("--intro-ms", `${ms}ms`);
+    return new Promise((r) => setTimeout(() => {
+      el.hidden = true;
+      r();
+    }, ms));
+  }
+
   async function runGame(token) {
     const step = makeStep(token);
     try {
       await step(zoomToNations(aliveNations().map((n) => n.id), 900));
+      await step(showIntro());
       while (aliveNations().length > 1 && !isJointWin()) {
         await playTurn(step);
       }

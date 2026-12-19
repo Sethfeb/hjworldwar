@@ -590,3 +590,18 @@ button, select, input, textarea { color: #111; }
   transform: translate(-50%, -50%); animation: champ-pop 1s ease-out forwards; white-space: nowrap; }
 @keyframes champ-pop { to { transform: translate(-50%, -160%); opacity: 0; } }
 body.champ-map-mode .land.pickable { cursor: pointer; }
+/* 시작 타이틀 BATTLE ROYALE */
+.intro { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; text-align: center; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(10,14,30,.78), rgba(10,14,30,.35) 70%, transparent); border-radius: inherit; }
+.intro-title { font: 900 clamp(40px, 7vw, 96px)/1 "Impact", "Arial Black", sans-serif; letter-spacing: .06em; color: #ffd93d;
+  text-shadow: 0 4px 0 #b8432d, 0 8px 18px rgba(0,0,0,.6); -webkit-text-stroke: 2px #1f2a44; }
+.intro-area { margin-top: 10px; font: 900 clamp(24px, 4vw, 52px)/1.1 "Arial Black", sans-serif; letter-spacing: .12em; color: #fff;
+  text-shadow: 0 3px 10px rgba(0,0,0,.7); }
+.intro-count { margin-top: 10px; font: 800 clamp(13px, 1.6vw, 20px) "Arial Black", sans-serif; letter-spacing: .25em; color: #ffb3a1; }
+.intro.play .intro-title { animation: intro-slam calc(var(--intro-ms, 2600ms) * .35) cubic-bezier(.2,1.6,.4,1) both; }
+.intro.play .intro-area { animation: intro-up calc(var(--intro-ms, 2600ms) * .3) ease-out calc(var(--intro-ms, 2600ms) * .25) both; }
+.intro.play .intro-count { animation: intro-up calc(var(--intro-ms, 2600ms) * .3) ease-out calc(var(--intro-ms, 2600ms) * .4) both; }
+.intro.play { animation: intro-out calc(var(--intro-ms, 2600ms) * .2) ease-in calc(var(--intro-ms, 2600ms) * .8) both; }
+@keyframes intro-slam { from { transform: scale(3); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes intro-up { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes intro-out { to { opacity: 0; } }

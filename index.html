@@ -22,7 +22,7 @@
           <option value="0.1">🐌 한국인이 싫어하는 속도</option>
           <option value="0.25">매우 느리게</option>
           <option value="0.5">느리게</option>
-          <option value="1">보통</option>
+          <option value="1" selected>보통</option>
           <option value="2">빠르게</option>
           <option value="4">아주 빠르게</option>
           <option value="8">매우 빠르게</option>
@@ -122,7 +122,7 @@
             <option value="0.1">🐌 한국인이 싫어하는 속도</option>
           <option value="0.25">매우 느리게</option>
             <option value="0.5">느리게</option>
-            <option value="1">보통</option>
+            <option value="1" selected>보통</option>
             <option value="2">빠르게</option>
             <option value="4">아주 빠르게</option>
             <option value="8">매우 빠르게</option>
@@ -164,6 +164,11 @@
         <button class="btn small ghost" type="button" id="btn-zoom-home" title="세계 전체 보기">🌍</button>
       </form>
       <div class="search-note" id="search-note" hidden></div>
+      <div class="intro" id="intro" hidden>
+        <div class="intro-title">BATTLE ROYALE</div>
+        <div class="intro-area" id="intro-area"></div>
+        <div class="intro-count" id="intro-count"></div>
+      </div>
       <div class="champ-map-bar" id="champ-map-bar" hidden>
         🏆 나라를 누르면 우승 <b>+1</b> · 오른쪽 클릭하면 <b>-1</b>
         <label>한 번에 <input type="number" id="champ-map-step" min="1" max="1000" value="1">번씩</label>
