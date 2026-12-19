@@ -230,7 +230,17 @@
         <input type="number" id="champ-edit-count" min="0" max="99999" step="1" aria-label="우승 횟수">
         <span>번</span>
         <button class="btn small" type="submit">바꾸기</button>
+        <button class="btn small" type="button" id="btn-champ-bulk">📋 한꺼번에 바꾸기</button>
       </form>
+      <div class="champ-bulk" id="champ-bulk" hidden>
+        <div class="champ-bulk-top">
+          <input id="champ-bulk-filter" placeholder="🔍 나라 이름으로 찾기" aria-label="나라 찾기">
+          <label>보이는 나라 모두 <input type="number" id="champ-bulk-all" min="0" max="99999" value="0">번</label>
+          <button class="btn small" type="button" id="btn-champ-bulk-fill">채우기</button>
+        </div>
+        <div class="champ-bulk-list" id="champ-bulk-list"></div>
+        <button class="btn primary small" type="button" id="btn-champ-bulk-save">💾 한꺼번에 저장</button>
+      </div>
       <div class="victory-buttons">
         <button class="btn primary" id="btn-podium-again">🔁 다시 보기</button>
         <button class="btn ghost" id="btn-champ-reset" hidden>🗑️ 우승 기록 지우기</button>

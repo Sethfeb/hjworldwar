@@ -2185,6 +2185,24 @@
     }
   }
 
+  // 📋 여러 나라 우승 횟수를 한꺼번에
+  function renderChampBulk() {
+    const totals = champTotals();
+    $("champ-bulk-filter").value = "";
+    const list = [...territories.values()].filter((t) => t.playable && t.id !== NORTH_KOREA_ID).map((t) => champT(t.id))
+      .sort((a, b) => (totals[b.id] || 0) - (totals[a.id] || 0) || a.name.localeCompare(b.name, "ko"));
+    $("champ-bulk-list").innerHTML = list.map((t) =>
+      `<label data-name="${t.name}"><img src="${FLAG(t.a2)}" alt=""><span>${t.name}</span>` +
+      `<input type="number" min="0" max="99999" data-champ="${t.id}" value="${totals[t.id] || 0}" data-was="${totals[t.id] || 0}"></label>`).join("");
+  }
+  function saveChampBulk() {
+    for (const input of $("champ-bulk-list").querySelectorAll("input[data-champ]")) {
+      if (input.value !== input.dataset.was) setChampCount(input.dataset.champ, input.value);
+    }
+    showPodium("wins");
+    renderChampBulk();
+  }
+
   let podiumMode = "size";
   async function showPodium(mode) {
     podiumMode = mode === "wins" ? "wins" : podiumMode === "wins" && mode === undefined ? "wins" : "size";
@@ -2198,6 +2216,7 @@
     $("podium-title").textContent = wins ? "🏆 우승 랭킹" : "🏅 땅 크기 포디움";
     $("btn-champ-reset").hidden = !wins;
     $("champ-edit").hidden = !wins;
+    if (!wins) $("champ-bulk").hidden = true;
     if (wins) fillChampEdit();
     const run = ++podiumRun;
     $("podium").hidden = false;
@@ -2827,6 +2846,27 @@
     $("btn-real-power").onclick = toggleRealPower;
     $("btn-podium").onclick = () => showPodium("size");
     $("btn-champs").onclick = () => showPodium("wins");
+    $("btn-champ-bulk").onclick = () => {
+      const box = $("champ-bulk");
+      box.hidden = !box.hidden;
+      if (!box.hidden) renderChampBulk();
+    };
+    // 찾기는 목록을 숨기기만 해요 (고친 숫자는 그대로)
+    $("champ-bulk-filter").oninput = () => {
+      const q = $("champ-bulk-filter").value.trim();
+      for (const row of $("champ-bulk-list").children) row.hidden = Boolean(q) && !row.dataset.name.includes(q);
+    };
+    $("btn-champ-bulk-fill").onclick = () => {
+      for (const input of $("champ-bulk-list").querySelectorAll("label:not([hidden]) input[data-champ]")) {
+        input.value = Math.max(0, Math.round(Number($("champ-bulk-all").value) || 0));
+        input.classList.toggle("changed", input.value !== input.dataset.was);
+      }
+    };
+    $("champ-bulk-list").addEventListener("input", (e) => {
+      const input = e.target.closest("input[data-champ]");
+      if (input) input.classList.toggle("changed", input.value !== input.dataset.was);
+    });
+    $("btn-champ-bulk-save").onclick = saveChampBulk;
     $("champ-edit-country").onchange = () => ($("champ-edit-count").value = champTotals()[$("champ-edit-country").value] || 0);
     $("champ-edit").addEventListener("submit", (e) => {
       e.preventDefault();

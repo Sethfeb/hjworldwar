@@ -573,3 +573,13 @@ button, select, input, textarea { color: #111; }
 .podium-col .podium-block { font-size: clamp(18px, 3vw, 40px); }
 .podium-col.r4 .podium-block { background: linear-gradient(#8fb8ff, #4d7fd6); }
 .podium-shape, .podium-mini, .char-shape { overflow: hidden; }
+.champ-bulk { margin-top: 10px; color: #111; }
+.champ-bulk-top { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; font-weight: 700; }
+.champ-bulk-top input { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid #aab; color: #111; background: #fff; }
+#champ-bulk-all { width: 70px; }
+.champ-bulk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 10px; max-height: 260px; overflow-y: auto; text-align: left; padding: 6px; border: 1px solid #e3e6ee; border-radius: 10px; margin-bottom: 8px; }
+.champ-bulk-list label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.champ-bulk-list label img { height: 14px; border-radius: 2px; }
+.champ-bulk-list label span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.champ-bulk-list input { width: 64px; font: inherit; padding: 2px 4px; border-radius: 6px; border: 1px solid #aab; color: #111; background: #fff; }
+.champ-bulk-list input.changed { background: #fff3c4; }
