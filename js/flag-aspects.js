@@ -1,5 +1,6 @@
 // 국기 이미지의 가로/세로 비율 (flags/*.png 에서 계산)
 const FLAG_ASPECT = {
+  aq: 1.5,
   ae: 2.0,
   af: 1.502,
   al: 1.397,

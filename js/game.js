@@ -517,7 +517,9 @@
     refreshSetup();
   }
 
+  const ANTARCTICA_ID = "010";
   function defaultRate(id) {
+    if (id === ANTARCTICA_ID) return 1; // 남극은 1%
     return id === KOREA_ID ? KOREA_RATE : DEFAULT_RATE;
   }
 
@@ -533,7 +535,7 @@
   function militaryRate(id) {
     const t = territories.get(id);
     const rank = t && MILITARY_RANK[(COUNTRIES[id] || [])[0]];
-    return rank ? Math.round(95 - ((rank - 1) * 85) / 144) : 5;
+    return rank ? Math.round(95 - ((rank - 1) * 85) / 144) : id === "010" ? 1 : 5;
   }
   function militaryRankText(id) {
     const rank = MILITARY_RANK[(COUNTRIES[id] || [])[0]];
@@ -640,9 +642,9 @@
         .on("mouseleave", hideTooltip);
 
       if (t.playable) t.eyes = makeEyes(t);
-      // 남극은 나라는 아니지만 눈은 있어요 (언제나 떠 있어요)
+      // 남극은 눈이 언제나 떠 있어요
       if (t.polar) {
-        t.eyes = makeEyes(t);
+        if (!t.eyes) t.eyes = makeEyes(t);
         t.eyes.g.classed("gone", false);
       }
     }
@@ -1604,7 +1606,7 @@
   // 시작 타이틀: BATTLE ROYALE · AFRICA 처럼 영어로 크게
   const AREA_EN = {
     세계: "WORLD", 아시아: "ASIA", 유럽: "EUROPE", 아프리카: "AFRICA", 북아메리카: "NORTH AMERICA", 남아메리카: "SOUTH AMERICA",
-    오세아니아: "OCEANIA", 동아시아: "EAST ASIA", 동남아시아: "SOUTHEAST ASIA", 남아시아: "SOUTH ASIA", 중앙아시아: "CENTRAL ASIA",
+    오세아니아: "OCEANIA", 남극: "ANTARCTICA", 동아시아: "EAST ASIA", 동남아시아: "SOUTHEAST ASIA", 남아시아: "SOUTH ASIA", 중앙아시아: "CENTRAL ASIA",
     서아시아: "WEST ASIA", "북아시아(러시아)": "NORTH ASIA", 북유럽: "NORTHERN EUROPE", 서유럽: "WESTERN EUROPE", 남유럽: "SOUTHERN EUROPE",
     동유럽: "EASTERN EUROPE", 북아프리카: "NORTH AFRICA", 서아프리카: "WEST AFRICA", 중앙아프리카: "CENTRAL AFRICA", 동아프리카: "EAST AFRICA",
     남아프리카: "SOUTHERN AFRICA", 북미: "NORTH AMERICA", "중앙아메리카·카리브": "CENTRAL AMERICA & CARIBBEAN", 태평양: "PACIFIC OCEAN",
