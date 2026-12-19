@@ -1610,7 +1610,7 @@
     남아프리카: "SOUTHERN AFRICA", 북미: "NORTH AMERICA", "중앙아메리카·카리브": "CENTRAL AMERICA & CARIBBEAN", 태평양: "PACIFIC OCEAN",
     대서양: "ATLANTIC OCEAN", 인도양: "INDIAN OCEAN", 북극해: "ARCTIC OCEAN", 지중해: "MEDITERRANEAN SEA", 흑해: "BLACK SEA",
     카스피해: "CASPIAN SEA", 홍해: "RED SEA", 페르시아만: "PERSIAN GULF", 발트해: "BALTIC SEA", 카리브해: "CARIBBEAN SEA",
-    남중국해: "SOUTH CHINA SEA", "바다 없는 나라": "LANDLOCKED",
+    남중국해: "SOUTH CHINA SEA", "바다 없는 나라": "LANDLOCKED", 유라시아: "EURASIA", 아프로유라시아: "AFRO-EURASIA", 아메리카: "THE AMERICAS",
   };
   const areaEn = (ko) => (ko || "세계").split("·").map((x) => AREA_EN[x] || AREA_EN[ko] || x).join(" + ");
   function showIntro() {
@@ -2806,7 +2806,13 @@
     const conts = Object.entries(CONTINENTS)
       .map(([code, label]) => [label, playable.filter((t) => t.cont === code).map((t) => t.id)])
       .filter(([, ids]) => ids.length && ids.every((id) => sel.has(id)));
-    if (conts.length > 1 && conts.reduce((a, [, ids]) => a + ids.length, 0) === sel.size) return conts.map(([l]) => l).join("·");
+    if (conts.length > 1 && conts.reduce((a, [, ids]) => a + ids.length, 0) === sel.size) {
+      const names = conts.map(([l]) => l).sort().join("·");
+      // 유럽+아시아는 유라시아, 거기에 아프리카까지면 아프로유라시아
+      const SUPER = { [["아시아", "유럽"].sort().join("·")]: "유라시아", [["아시아", "유럽", "아프리카"].sort().join("·")]: "아프로유라시아",
+        [["북아메리카", "남아메리카"].sort().join("·")]: "아메리카" };
+      return SUPER[names] || conts.map(([l]) => l).join("·");
+    }
     return "세계";
   }
 
