@@ -1891,13 +1891,11 @@
   function conquer(winner, loser) {
     const lost = landsOf(loser.id);
     const partner = koreaSplitPartner(winner.id);
-    const north = winner.id === NORTH_KOREA_ID ? winner.id : partner;
-    const south = winner.id === KOREA_ID ? winner.id : partner;
     for (const tid of lost) {
       const sp = state.split.get(tid);
       if (sp) setSplit(tid, sp.N === loser.id ? winner.id : sp.N, sp.S === loser.id ? winner.id : sp.S);
-      else if (partner) setSplit(tid, north, south);
-      else state.owner.set(tid, winner.id);
+      // 남북한 중 누가 이겨도 땅은 반으로 쪼개지 않고 전부 대한민국 땅이 돼요
+      else state.owner.set(tid, partner ? KOREA_ID : winner.id);
     }
     // 진 나라가 왼쪽 반만 가진 땅도 넘어가요
     for (const [tid, sp] of [...state.split]) {
@@ -1905,14 +1903,14 @@
     }
     // 전쟁 기록 다음에 보이게 조금 뒤에 적어요
     if (partner) {
-      const msg = `✂️ ${flagTag(loser)} 땅을 ${flagTag(state.nations.get(NORTH_KOREA_ID))}(왼쪽)와 ${flagTag(state.nations.get(KOREA_ID))}(오른쪽)가 반반 나눠 가져요`;
+      const msg = `🇰🇷 ${flagTag(loser)} 땅은 전부 ${flagTag(state.nations.get(KOREA_ID))} 땅이 돼요`;
       queueMicrotask(() => addLog(msg));
     }
     loser.alive = false;
     winner.wins++;
     state.alliances = state.alliances.filter(([a, b]) => a !== loser.id && b !== loser.id);
     paint(territories.get(loser.id));
-    spreadConquest(winner, lost);
+    spreadConquest(partner ? state.nations.get(KOREA_ID) : winner, lost);
   }
 
   // 정복한 땅이 이긴 나라와 가장 가까운 쪽부터 이긴 나라 국기(색)로 퍼져 나가요
