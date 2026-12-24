@@ -9,11 +9,11 @@
 
   // 행동 룰렛: 전쟁 55 · 동맹 15 · 식민지 풀어주기 10 · 파워 업 10 · 파워 다운 10
   const ACTIONS = [
-    { key: "war", label: "전쟁", icon: "⚔️ ", weight: 55, color: "#ff6b4a" },
-    { key: "ally", label: "동맹", icon: "🤝 ", weight: 15, color: "#4d96ff" },
-    { key: "free", label: "풀어주기", icon: "🕊️ ", weight: 10, color: "#2fbf71" },
-    { key: "up", label: "파워+20", icon: "💪 ", weight: 10, color: "#ffb020" },
-    { key: "down", label: "파워-20", icon: "🔻 ", weight: 10, color: "#9b6bff" },
+    { key: "war", label: "전쟁", icon: "⚔️ ", weight: 99, color: "#ff6b4a" },
+    { key: "ally", label: "동맹", icon: "🤝 ", weight: 1, color: "#4d96ff" },
+    { key: "free", label: "풀어주기", icon: "🕊️ ", weight: 0, color: "#2fbf71" },
+    { key: "up", label: "파워+20", icon: "💪 ", weight: 0, color: "#ffb020" },
+    { key: "down", label: "파워-20", icon: "🔻 ", weight: 0, color: "#9b6bff" },
   ];
   const POWER_STEP = 0.2; // 파워 업/다운 한 번에 20%p
   const MAX_ALLIANCE_STREAK = 5; // 동맹은 연속 최대 5번
@@ -1680,7 +1680,7 @@
     const noAlly = forcedWar || !allyPool.length || realPower;
     const noWar = !warTargets(actor).length;
     const acts = ACTIONS.filter(
-      (x) => !(noAlly && x.key === "ally") && !(x.key === "free" && !colonies.length) && !(noWar && x.key === "war")
+      (x) => x.weight > 0 && !(noAlly && x.key === "ally") && !(x.key === "free" && !colonies.length) && !(noWar && x.key === "war")
     );
     const total = acts.reduce((sum, x) => sum + x.weight, 0);
     const kindSegs = acts.map((x) => ({ ...x, sub: `${Math.round((x.weight / total) * 100)}%` }));
