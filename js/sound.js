@@ -124,6 +124,17 @@ const SOUND = (() => {
         tone(sfxBus, { type: "square", f0: hz(m), at: 0.18 + i * 0.09, dur: 0.16, vol: 0.09 })
       );
     },
+    // 결승전: 북 연타 + 높은 팡파르
+    final() {
+      if (!ready()) return;
+      for (let i = 0; i < 8; i++) noise({ at: i * 0.07, dur: 0.08, vol: 0.12 + i * 0.02, freq: 1500 });
+      tone(sfxBus, { type: "sine", f0: 150, f1: 40, at: 0.56, dur: 0.5, vol: 0.55 });
+      noise({ at: 0.56, dur: 0.9, vol: 0.3, freq: 5000 });
+      [[67, 0.6, 0.15], [72, 0.78, 0.15], [76, 0.96, 0.15], [79, 1.14, 0.6]].forEach(([m, at, dur]) => {
+        tone(sfxBus, { type: "square", f0: hz(m), at, dur, vol: 0.11 });
+        tone(sfxBus, { type: "triangle", f0: hz(m - 12), at, dur, vol: 0.12 });
+      });
+    },
     // 세계 통일 팡파르
     victory() {
       if (!ready()) return;
