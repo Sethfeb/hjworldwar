@@ -605,3 +605,19 @@ body.champ-map-mode .land.pickable { cursor: pointer; }
 @keyframes intro-slam { from { transform: scale(3); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes intro-up { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes intro-out { to { opacity: 0; } }
+
+/* 🧊 3D 모드: 비스듬히 눕힌 지도 위에 컨트리볼이 서 있어요 */
+.map-area.mode3d { perspective: 1100px; perspective-origin: 50% 0%; background: linear-gradient(#cfe8ff, var(--ocean) 45%); }
+.map-area.mode3d #map { transform: rotateX(38deg) scale(1.12); transform-origin: 50% 85%; transition: transform .6s; }
+#map { transition: transform .6s; }
+.map-area.mode3d .eyes { visibility: hidden; }
+#btn-3d.on { background: #1f2a44; color: #ffd93d; }
+.balls3d { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.map-area:not(.mode3d) .balls3d { display: none; }
+.ball3d { position: absolute; left: 0; top: 0; transition: transform .25s linear; will-change: transform; }
+.ball3d .shadow { position: absolute; left: 50%; bottom: -4%; width: 90%; height: 22%; transform: translateX(-50%); border-radius: 50%; background: rgba(0,0,0,.28); filter: blur(1px); }
+.ball3d .cball { position: absolute; left: 0; bottom: 0; box-shadow: 0 0 0 1.5px #1f2a44, inset -4px -5px 0 rgba(0,0,0,.18); animation: ball-bob 1.4s ease-in-out infinite alternate; }
+.ball3d .gun { position: absolute; bottom: 18%; left: 62%; overflow: visible; filter: drop-shadow(0 1px 1px rgba(0,0,0,.4)); animation: ball-bob 1.4s ease-in-out infinite alternate; }
+.ball3d.left .gun { left: auto; right: 62%; transform: scaleX(-1); }
+.ball3d .tag { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); font-size: 10px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+@keyframes ball-bob { to { translate: 0 -3px; } }

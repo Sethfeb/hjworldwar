@@ -12,6 +12,7 @@
     <div class="sound-toggles">
       <button class="btn small" id="btn-sfx" aria-label="효과음 켜기/끄기">🔊 효과음</button>
       <button class="btn small" id="btn-bgm" aria-label="배경음 켜기/끄기">🎵 배경음</button>
+      <button class="btn small" id="btn-3d" aria-label="3D 모드 켜기/끄기">🧊 3D</button>
     </div>
     <div class="hud" id="hud" hidden>
       <span class="chip" id="hud-turn">1턴</span>
@@ -174,6 +175,7 @@
         <label>한 번에 <input type="number" id="champ-map-step" min="1" max="1000" value="1">번씩</label>
         <button class="btn small primary" type="button" id="btn-champ-map-done">✅ 끝내고 랭킹 보기</button>
       </div>
+      <div class="balls3d" id="balls3d" aria-hidden="true"></div>
       <div class="tooltip" id="tooltip" hidden></div>
       <div class="loading" id="loading">지도를 불러오는 중…</div>
     </section>

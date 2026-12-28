@@ -2118,6 +2118,101 @@
     refreshSetup();
   }
 
+  // ───────────────────────── 🧊 3D 모드 ─────────────────────────
+  // 지도를 비스듬히 눕히고, 나라마다 국기·눈이 그려진 컨트리볼이 서 있어요. 셀수록 강한 총!
+  const MODE3D_KEY = "hjworldwar.mode3d";
+  let mode3d = (() => {
+    try {
+      return localStorage.getItem(MODE3D_KEY) === "1";
+    } catch {
+      return false;
+    }
+  })();
+  // 파워(이길 확률)에 따라 총이 세져요: 권총 → 소총 → 기관총 → 바주카 → 메가 캐논
+  const GUNS = [
+    { min: 0, w: 1.1, svg: '<rect x="0" y="4" width="14" height="5" rx="1" fill="#555"/><rect x="2" y="8" width="4" height="7" rx="1" fill="#6b4a2b"/>' },
+    { min: 0.4, w: 1.7, svg: '<rect x="0" y="5" width="30" height="4" rx="1" fill="#444"/><rect x="4" y="8" width="5" height="6" fill="#444"/><path d="M-6 5h8v7h-8z" fill="#7a5230"/>' },
+    { min: 0.6, w: 2.1, svg: '<rect x="0" y="3" width="34" height="7" rx="2" fill="#333"/><rect x="34" y="5" width="8" height="3" fill="#222"/><rect x="10" y="10" width="5" height="9" fill="#a08a2c"/><path d="M-6 4h7v8h-7z" fill="#333"/>' },
+    { min: 0.8, w: 2.4, svg: '<rect x="-4" y="1" width="46" height="11" rx="5" fill="#4b6b3a"/><circle cx="44" cy="6.5" r="6.5" fill="#2e4424"/><path d="M44 2l9 4.5-9 4.5z" fill="#e24b33"/><rect x="12" y="12" width="5" height="6" fill="#333"/>' },
+    { min: 0.95, w: 2.8, svg: '<rect x="-6" y="-1" width="56" height="15" rx="7" fill="#ffd93d" stroke="#b8860b" stroke-width="2"/><rect x="50" y="1" width="8" height="11" fill="#555"/><circle cx="62" cy="6.5" r="5" fill="#ff6b4a"><animate attributeName="r" values="3;6;3" dur=".8s" repeatCount="indefinite"/></circle><rect x="14" y="14" width="6" height="7" fill="#333"/>' },
+  ];
+  function gunFor(p) {
+    let g = GUNS[0];
+    for (const x of GUNS) if (p >= x.min) g = x;
+    return g;
+  }
+  const ballEls = new Map();
+  let balls3dTimer = 0;
+  function setMode3d(on) {
+    mode3d = on;
+    try {
+      localStorage.setItem(MODE3D_KEY, on ? "1" : "0");
+    } catch {
+      /* 무시 */
+    }
+    mapArea.classList.toggle("mode3d", on);
+    $("btn-3d").classList.toggle("on", on);
+    $("btn-3d").textContent = on ? "🧊 3D 켜짐" : "🧊 3D";
+    clearInterval(balls3dTimer);
+    if (on) {
+      balls3dTimer = setInterval(updateBalls3d, 120);
+      setTimeout(updateBalls3d, 650);
+    } else {
+      for (const el of ballEls.values()) el.remove();
+      ballEls.clear();
+    }
+  }
+  function updateBalls3d() {
+    if (!mode3d) return;
+    const layer = $("balls3d");
+    const area = mapArea.getBoundingClientRect();
+    const ids = state.phase === "setup"
+      ? [...state.selected]
+      : [...state.nations.values()].filter((n) => n.alive).map((n) => n.id);
+    const keep = new Set();
+    for (const id of ids) {
+      const t = territories.get(id);
+      if (!t || !t.eyes) continue;
+      const r = t.eyes.g.node().getBoundingClientRect();
+      if (!r.width) continue;
+      const n = state.nations.get(id);
+      const power = state.phase === "setup" || !n ? rateOf(id) / 100 : powerOf(n);
+      // 공 크기: 눈 크기(땅 크기)에 맞춰서, 너무 작거나 크지 않게
+      const size = Math.max(16, Math.min(64, r.width * 1.3));
+      const gun = gunFor(power);
+      let el = ballEls.get(id);
+      const sig = `${t.a2 || ""}|${customColors[id] || ""}|${GUNS.indexOf(gun)}|${Math.round(size / 4)}|${t.name}`;
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "ball3d";
+        layer.appendChild(el);
+        ballEls.set(id, el);
+      }
+      if (el.dataset.sig !== sig) {
+        el.dataset.sig = sig;
+        const owner = n || t;
+        const gw = size * gun.w * 1.3;
+        el.style.width = `${size}px`;
+        el.style.height = `${size}px`;
+        el.innerHTML = `<span class="shadow"></span>${cballHtml({ id, a2: owner.a2 || t.a2 }, size)}` +
+          `<svg class="gun" viewBox="-8 -4 72 26" width="${gw}" height="${gw * 26 / 72}">${gun.svg}</svg>` +
+          (size >= 26 ? `<span class="tag">${owner.name || t.name}</span>` : "");
+      }
+      const x = r.left + r.width / 2 - area.left - size / 2;
+      const y = r.top + r.height / 2 - area.top - size * 0.9;
+      el.classList.toggle("left", x > area.width * 0.6);
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      el.style.zIndex = String(Math.round(y + size));
+      keep.add(id);
+    }
+    for (const [id, el] of ballEls) {
+      if (!keep.has(id)) {
+        el.remove();
+        ballEls.delete(id);
+      }
+    }
+  }
+
   // ───────────────────────── 🏅 땅 크기 포디움 미니게임 ─────────────────────────
   // 고른 나라를 땅 크기 순으로 줄 세워서 작은 나라부터 하나씩 보여주고, 마지막에 3등 → 2등 → 1등을 포디움에 올려요
   let podiumRun = 0;
@@ -2923,6 +3018,8 @@
     $("btn-ally-add").onclick = addStartAlliance;
     $("top10-form").addEventListener("submit", onTop10Submit);
     $("btn-real-power").onclick = toggleRealPower;
+    $("btn-3d").onclick = () => setMode3d(!mode3d);
+    setMode3d(mode3d);
     $("btn-podium").onclick = () => showPodium("size");
     $("btn-champs").onclick = () => showPodium("wins");
     $("btn-champ-map").onclick = () => setChampMapMode(true);
