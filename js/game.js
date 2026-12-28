@@ -1617,7 +1617,7 @@
   const areaEn = (ko) => (ko || "세계").split("·").map((x) => AREA_EN[x] || AREA_EN[ko] || x).join(" + ");
   function showIntro() {
     const el = $("intro");
-    $("intro-area").textContent = AREA_EN[state.area] || areaEn(state.area);
+    $("intro-area").textContent = state.areaEn || AREA_EN[state.area] || areaEn(state.area);
     $("intro-count").textContent = `${state.nations.size} NATIONS · 1 WINNER`;
     el.hidden = false;
     el.classList.remove("play");
@@ -2160,10 +2160,148 @@
     } else {
       for (const el of ballEls.values()) el.remove();
       ballEls.clear();
+      if (gl3.ready) {
+        for (const it of gl3.items.values()) gl3.scene.remove(it.g);
+        gl3.items.clear();
+        gl3.renderer.clear();
+      }
     }
   }
+  // ── 블렌더로 만든 진짜 3D 컨트리볼 (three.js). 못 쓰면 위의 그림 공으로 보여줘요 ──
+  const gl3 = { ready: false, failed: false, items: new Map(), tex: new Map() };
+  function init3d() {
+    if (gl3.ready || gl3.failed || gl3.loading) return;
+    if (!window.THREE || !window.GLTFLoader || !window.COUNTRYBALL_GLB) {
+      gl3.failed = true;
+      return;
+    }
+    gl3.loading = true;
+    try {
+      const T = window.THREE;
+      const canvas = document.createElement("canvas");
+      canvas.className = "balls3d-gl";
+      $("balls3d").appendChild(canvas);
+      const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      renderer.outputColorSpace = T.SRGBColorSpace;
+      const scene = new T.Scene();
+      const camera = new T.OrthographicCamera(0, 1, 0, -1, -2000, 2000);
+      scene.add(new T.HemisphereLight(0xffffff, 0x667788, 1.6));
+      const sun = new T.DirectionalLight(0xffffff, 1.8);
+      sun.position.set(-0.5, 1, 1.2);
+      scene.add(sun);
+      const bin = atob(window.COUNTRYBALL_GLB);
+      const buf = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+      new window.GLTFLoader().parse(buf.buffer, "", (gltf) => {
+        const get = (n) => gltf.scene.getObjectByName(n);
+        Object.assign(gl3, {
+          T, renderer, scene, camera, canvas,
+          ball: get("Ball"), eyes: get("Eyes"),
+          guns: [0, 1, 2, 3, 4].map((i) => get(`Gun${i}`)),
+          ready: true, loading: false,
+        });
+        mapArea.classList.add("gl3d");
+        requestAnimationFrame(render3d);
+      }, () => {
+        gl3.failed = true;
+        gl3.loading = false;
+      });
+    } catch {
+      gl3.failed = true;
+      gl3.loading = false;
+    }
+  }
+  function flagTexture(a2) {
+    if (!gl3.tex.has(a2)) {
+      const tex = new gl3.T.TextureLoader().load(FLAG(a2));
+      tex.colorSpace = gl3.T.SRGBColorSpace;
+      gl3.tex.set(a2, tex);
+    }
+    return gl3.tex.get(a2);
+  }
+  function makeBall3d(id) {
+    const T = gl3.T;
+    const g = new T.Group();
+    const ball = gl3.ball.clone();
+    ball.material = gl3.ball.material.clone();
+    ball.position.set(0, 0, 0);
+    g.add(ball);
+    const eyes = gl3.eyes.clone();
+    eyes.position.set(0, 0, 0);
+    g.add(eyes);
+    gl3.scene.add(g);
+    return { g, ball, eyes, gun: null, gunIdx: -1, skin: "", x: 0, y: 0, s: 0, tx: 0, ty: 0, ts: 0, left: false, phase: Math.random() * 6 };
+  }
+  function sync3d(id, owner, x, y, size, gunIdx, left) {
+    let it = gl3.items.get(id);
+    if (!it) {
+      it = makeBall3d(id);
+      Object.assign(it, { x, y, s: size });
+      gl3.items.set(id, it);
+    }
+    const skin = customColors[id] || owner.a2;
+    if (it.skin !== skin) {
+      it.skin = skin;
+      const m = it.ball.material;
+      if (customColors[id]) {
+        m.map = null;
+        m.color.set(customColors[id]);
+      } else {
+        m.map = flagTexture(owner.a2);
+        m.color.set(0xffffff);
+      }
+      m.needsUpdate = true;
+    }
+    if (it.gunIdx !== gunIdx) {
+      if (it.gun) it.g.remove(it.gun);
+      it.gun = gl3.guns[gunIdx].clone();
+      it.g.add(it.gun);
+      it.gunIdx = gunIdx;
+    }
+    Object.assign(it, { tx: x, ty: y, ts: size, left, alive: true });
+  }
+  function render3d(now) {
+    if (!gl3.ready) return;
+    requestAnimationFrame(render3d);
+    if (!mode3d) return;
+    const W = mapArea.clientWidth;
+    const H = mapArea.clientHeight;
+    if (gl3.w !== W || gl3.h !== H) {
+      gl3.w = W;
+      gl3.h = H;
+      gl3.renderer.setSize(W, H, false);
+      Object.assign(gl3.camera, { left: 0, right: W, top: 0, bottom: -H });
+      gl3.camera.updateProjectionMatrix();
+    }
+    const t = now / 1000;
+    for (const [id, it] of gl3.items) {
+      if (!it.alive) {
+        gl3.scene.remove(it.g);
+        gl3.items.delete(id);
+        continue;
+      }
+      it.x += (it.tx - it.x) * 0.2;
+      it.y += (it.ty - it.y) * 0.2;
+      it.s += (it.ts - it.s) * 0.2;
+      const r = it.s / 2;
+      const bob = Math.sin(t * 2.2 + it.phase) * r * 0.08;
+      it.g.position.set(it.x, -(it.y + bob), -it.y);
+      it.g.scale.setScalar(r);
+      it.g.rotation.set(0.35, (it.left ? 0.35 : -0.35) + Math.sin(t * 0.9 + it.phase) * 0.12, 0);
+      // 총은 공 옆(앞쪽)에, 왼쪽에 있으면 반대로 들어요
+      it.gun.position.set(it.left ? -0.75 : 0.75, 0.45, 0.7);
+      it.gun.scale.set(it.left ? -0.55 : 0.55, 0.55, 0.55);
+      it.ball.position.y = -1;
+      it.eyes.position.y = -1;
+    }
+    gl3.renderer.render(gl3.scene, gl3.camera);
+  }
+
   function updateBalls3d() {
     if (!mode3d) return;
+    init3d();
+    if (gl3.ready) for (const it of gl3.items.values()) it.alive = false;
     const layer = $("balls3d");
     const area = mapArea.getBoundingClientRect();
     const ids = state.phase === "setup"
@@ -2180,6 +2318,17 @@
       // 공 크기: 눈 크기(땅 크기)에 맞춰서, 너무 작거나 크지 않게
       const size = Math.max(16, Math.min(64, r.width * 1.3));
       const gun = gunFor(power);
+      if (gl3.ready) {
+        if (ballEls.size) {
+          for (const el of ballEls.values()) el.remove(); // 그림 공은 치워요
+          ballEls.clear();
+        }
+        const cx = r.left + r.width / 2 - area.left;
+        const cy = r.top + r.height / 2 - area.top;
+        sync3d(id, n || t, cx, cy - size * 0.35, size, GUNS.indexOf(gun), cx > area.width * 0.6);
+        keep.add(id);
+        continue;
+      }
       let el = ballEls.get(id);
       const sig = `${t.a2 || ""}|${customColors[id] || ""}|${GUNS.indexOf(gun)}|${Math.round(size / 4)}|${t.name}`;
       if (!el) {
@@ -2908,11 +3057,27 @@
         [["북아메리카", "남아메리카"].sort().join("·")]: "아메리카" };
       return SUPER[names] || conts.map(([l]) => l).join("·");
     }
+    // 나라 이름으로 부르기: 1~3개국이면 그 나라들 이름, 대륙 + 1개국이면 "대륙·나라"
+    const en = (t) => (t.feature.properties.name || t.name).toUpperCase();
+    const picked = [...sel].map((id) => territories.get(id)).filter(Boolean);
+    if (picked.length <= 3) {
+      state.areaEn = picked.map(en).join(" + ");
+      return picked.map((t) => t.name).join("·");
+    }
+    if (conts.length) {
+      const inConts = new Set(conts.flatMap(([, ids]) => ids));
+      const rest = picked.filter((t) => !inConts.has(t.id));
+      if (rest.length === 1) {
+        state.areaEn = [...conts.map(([l]) => AREA_EN[l] || l), en(rest[0])].join(" + ");
+        return [...conts.map(([l]) => l), rest[0].name].join("·");
+      }
+    }
     return "세계";
   }
 
   function startGame() {
     if (state.selected.size < 2 || sideCount([...state.selected]) < 2) return;
+    state.areaEn = null;
     state.area = areaName();
     const token = ++state.runId;
     state.phase = "game";
