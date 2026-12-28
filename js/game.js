@@ -2161,7 +2161,7 @@
       for (const el of ballEls.values()) el.remove();
       ballEls.clear();
       if (gl3.ready) {
-        for (const it of gl3.items.values()) gl3.scene.remove(it.g);
+        for (const it of gl3.items.values()) gl3.scene.remove(it.g, it.shadow);
         gl3.items.clear();
         gl3.renderer.clear();
       }
@@ -2231,7 +2231,24 @@
     eyes.position.set(0, 0, 0);
     g.add(eyes);
     gl3.scene.add(g);
-    return { g, ball, eyes, gun: null, gunIdx: -1, skin: "", x: 0, y: 0, s: 0, tx: 0, ty: 0, ts: 0, left: false, phase: Math.random() * 6 };
+    // 공 밑 그림자: 부드럽게 퍼지는 타원
+    if (!gl3.shadowMat) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const x = c.getContext("2d");
+      const grd = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grd.addColorStop(0, "rgba(0,0,0,0.75)");
+      grd.addColorStop(0.55, "rgba(0,0,0,0.45)");
+      grd.addColorStop(1, "rgba(0,0,0,0)");
+      x.fillStyle = grd;
+      x.fillRect(0, 0, 64, 64);
+      gl3.shadowMat = new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false });
+      gl3.shadowGeo = new T.PlaneGeometry(2, 2);
+    }
+    const shadow = new T.Mesh(gl3.shadowGeo, gl3.shadowMat);
+    shadow.renderOrder = -1;
+    gl3.scene.add(shadow);
+    return { g, ball, eyes, shadow, gun: null, gunIdx: -1, skin: "", x: 0, y: 0, s: 0, tx: 0, ty: 0, ts: 0, left: false, phase: Math.random() * 6 };
   }
   function sync3d(id, owner, x, y, size, gunIdx, left) {
     let it = gl3.items.get(id);
@@ -2278,6 +2295,7 @@
     for (const [id, it] of gl3.items) {
       if (!it.alive) {
         gl3.scene.remove(it.g);
+        gl3.scene.remove(it.shadow);
         gl3.items.delete(id);
         continue;
       }
@@ -2288,6 +2306,10 @@
       const bob = Math.sin(t * 2.2 + it.phase) * r * 0.08;
       it.g.position.set(it.x, -(it.y + bob), -it.y);
       it.g.scale.setScalar(r);
+      // 그림자는 땅에 붙어 있고, 공이 뜨면 살짝 작아져요
+      const lift = 1 - bob / (r * 0.4);
+      it.shadow.position.set(it.x + r * 0.15, -(it.y + r * 0.92), -it.y - r * 4);
+      it.shadow.scale.set(r * 1.25 * lift, r * 0.45 * lift, 1);
       it.g.rotation.set(0.35, (it.left ? 0.35 : -0.35) + Math.sin(t * 0.9 + it.phase) * 0.12, 0);
       // 총은 공 옆(앞쪽)에, 왼쪽에 있으면 반대로 들어요
       it.gun.position.set(it.left ? -0.75 : 0.75, 0.45, 0.7);
