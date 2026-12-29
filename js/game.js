@@ -432,7 +432,8 @@
     const contOpts = Object.entries(CONTINENTS)
       .map(([k, name]) => `<option value="cont:${k}">🌍 ${name} 전체</option>`).join("");
     const regOpts = Object.keys(REGIONS).map((name) => `<option value="reg:${name}">📍 ${name} 전체</option>`).join("") +
-      Object.keys(SEAS).map((name) => `<option value="reg:${name}">${name}에 닿은 나라 전체</option>`).join("");
+      Object.keys(SEAS).map((name) => `<option value="reg:${name}">${name}에 닿은 나라 전체</option>`).join("") +
+      Object.keys(EMPIRES).map((name) => `<option value="reg:${name}">${name}에 들어 있던 나라 전체</option>`).join("");
     $("claim-land").querySelector("option").insertAdjacentHTML("afterend",
       `<optgroup label="대륙 전체">${contOpts}</optgroup><optgroup label="지역 전체">${regOpts}</optgroup>`);
     if (/^(cont|reg):/.test(keepLand)) $("claim-land").value = keepLand;
@@ -479,7 +480,7 @@
   // 풀어 주면 원래 참가하던 나라는 다시 자기 나라로 참가해요
   // 🌍 대륙 전체: 그 대륙의 모든 나라를 주인 나라 땅으로 (참가하던 나라는 빠져요)
   function addContinentClaim(owner, cont, region) {
-    const inArea = (t) => (region ? (REGIONS[region] || SEAS[region]).includes(t.id) : t.cont === cont);
+    const inArea = (t) => (region ? (REGIONS[region] || SEAS[region] || EMPIRES[region]).includes(t.id) : t.cont === cont);
     const lands = [...territories.values()].filter((t) => COUNTRIES[t.id] && inArea(t) && t.id !== owner);
     let dropped = 0;
     for (const t of lands) {
@@ -1613,6 +1614,8 @@
     대서양: "ATLANTIC OCEAN", 인도양: "INDIAN OCEAN", 북극해: "ARCTIC OCEAN", 지중해: "MEDITERRANEAN SEA", 흑해: "BLACK SEA",
     카스피해: "CASPIAN SEA", 홍해: "RED SEA", 페르시아만: "PERSIAN GULF", 발트해: "BALTIC SEA", 카리브해: "CARIBBEAN SEA",
     남중국해: "SOUTH CHINA SEA", "바다 없는 나라": "LANDLOCKED", 유라시아: "EURASIA", 아프로유라시아: "AFRO-EURASIA", 아메리카: "THE AMERICAS",
+    소련: "SOVIET UNION", 대영제국: "BRITISH EMPIRE", 일본제국: "EMPIRE OF JAPAN", 스페인제국: "SPANISH EMPIRE", 로마제국: "ROMAN EMPIRE",
+    오스만제국: "OTTOMAN EMPIRE", 몽골제국: "MONGOL EMPIRE",
   };
   const areaEn = (ko) => (ko || "세계").split("·").map((x) => AREA_EN[x] || AREA_EN[ko] || x).join(" + ");
   function showIntro() {
@@ -2078,7 +2081,7 @@
       box.appendChild(btn);
     }
     // 📍 지역 버튼 (서아시아, 북유럽 등)
-    for (const [boxId, groups] of [["region-buttons", REGIONS], ["sea-buttons", SEAS]]) {
+    for (const [boxId, groups] of [["region-buttons", REGIONS], ["sea-buttons", SEAS], ["empire-buttons", EMPIRES]]) {
     const rbox = $(boxId);
     rbox.innerHTML = "";
     for (const [name, list] of Object.entries(groups)) {
@@ -3065,7 +3068,7 @@
     if (same(playable.map((t) => t.id))) return "세계";
     const groups = [];
     for (const [code, label] of Object.entries(CONTINENTS)) groups.push([label, playable.filter((t) => t.cont === code).map((t) => t.id)]);
-    for (const [name, list] of [...Object.entries(REGIONS), ...Object.entries(SEAS)]) groups.push([clean(name), valid(list)]);
+    for (const [name, list] of [...Object.entries(REGIONS), ...Object.entries(SEAS), ...Object.entries(EMPIRES)]) groups.push([clean(name), valid(list)]);
     if (lastTop) groups.push([clean(lastTop.label), lastTop.ids]);
     for (const [label, ids] of groups) if (ids.length && same(ids)) return label;
     // 대륙 여러 개를 통째로 고른 경우 (예: 아시아·유럽)
