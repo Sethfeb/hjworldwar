@@ -636,3 +636,5 @@ body.champ-map-mode .land.pickable { cursor: pointer; }
 .real-label .tech { font-weight: 700; fill: #ffe27a; }
 .map-area:not(.realwar) .real-labels { display: none; }
 .map-area.realwar path.land.idle { fill: #5d6b55; stroke: #3c4838; }
+.rw-cells path.rw-hit { animation: rwHit .6s ease-out; }
+@keyframes rwHit { 0% { filter: brightness(2.2); } 100% { filter: none; } }

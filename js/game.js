@@ -1647,13 +1647,187 @@
     }, ms));
   }
 
+
+  // ───────────────────────── 🎖️ 현실적 전쟁: 룰렛 없이 전선에서 땅을 조금씩 ─────────────────────────
+  // 나라 땅을 작은 칸(보로노이)으로 나누고, 맞닿은 적 칸을 하나씩 뺏어요. 누가 이길지 몰라요
+  const rw = { cells: null, g: null };
+  function buildCells() {
+    const cv = document.createElement("canvas").getContext("2d");
+    const pts = [], cellTid = [], owner = [];
+    for (const [tid, o] of state.owner) {
+      const t = territories.get(tid);
+      if (!t || !t.el) continue;
+      const d = t.el.attr("d");
+      if (!d) continue;
+      const p2 = new Path2D(d);
+      const [[x0, y0], [x1, y1]] = t.bounds;
+      const n = Math.max(4, Math.min(90, Math.round(((t.size || 10) ** 2) / 60)));
+      let got = 0;
+      for (let k = 0; k < n * 40 && got < n; k++) {
+        const x = x0 + Math.random() * (x1 - x0), y = y0 + Math.random() * (y1 - y0);
+        if (!cv.isPointInPath(p2, x, y)) continue;
+        pts.push([x, y]);
+        cellTid.push(tid);
+        owner.push(state.split.get(tid) ? state.split.get(tid).N : o);
+        got++;
+      }
+      if (!got && t.anchor) {
+        pts.push([...t.anchor]);
+        cellTid.push(tid);
+        owner.push(o);
+      }
+    }
+    if (pts.length < 2) return null;
+    const del = d3.Delaunay.from(pts);
+    let X0 = Infinity, Y0 = Infinity, X1 = -Infinity, Y1 = -Infinity;
+    for (const [x, y] of pts) {
+      X0 = Math.min(X0, x); Y0 = Math.min(Y0, y); X1 = Math.max(X1, x); Y1 = Math.max(Y1, y);
+    }
+    const vor = del.voronoi([X0 - 50, Y0 - 50, X1 + 50, Y1 + 50]);
+    // 이웃: 같은 나라 땅 안이거나, 국경 너머라도 가까우면 (바다 건너 먼 곳은 아니에요)
+    const nb = pts.map(() => []);
+    for (let i = 0; i < pts.length; i++) {
+      for (const j of del.neighbors(i)) {
+        const dd = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
+        if (cellTid[i] === cellTid[j] || dd < 28) nb[i].push(j);
+      }
+    }
+    return { pts, tid: cellTid, owner, nb, vor };
+  }
+
+  function drawCells() {
+    const c = rw.cells;
+    if (!rw.g) rw.g = gEmpire.append("g").attr("class", "rw-cells");
+    rw.g.selectAll("*").remove();
+    const clipOf = new Map();
+    for (const tid of new Set(c.tid)) {
+      const id = `rwc-${tid}`;
+      defs.select(`#${id}`).remove();
+      defs.append("clipPath").attr("id", id).append("path").attr("d", territories.get(tid).el.attr("d"));
+      clipOf.set(tid, id);
+    }
+    c.els = c.pts.map((_, i) => rw.g.append("path").attr("d", c.vor.renderCell(i))
+      .attr("clip-path", `url(#${clipOf.get(c.tid[i])})`));
+    for (let i = 0; i < c.pts.length; i++) paintCell(i);
+  }
+  function paintCell(i) {
+    const col = customColors[rw.cells.owner[i]] || realColor(rw.cells.owner[i]);
+    rw.cells.els[i].attr("fill", col).attr("stroke", col).attr("stroke-width", 0.6);
+  }
+  function clearCells() {
+    if (rw.g) rw.g.remove();
+    rw.g = null;
+    rw.cells = null;
+    defs.selectAll("clipPath[id^='rwc-']").remove();
+  }
+  // 칸 주인으로 땅 주인(다수결)을 다시 정해요 → 순위·라벨이 맞춰져요
+  function syncOwnersFromCells() {
+    const c = rw.cells, cnt = new Map();
+    c.tid.forEach((tid, i) => {
+      if (!cnt.has(tid)) cnt.set(tid, new Map());
+      const m = cnt.get(tid);
+      m.set(c.owner[i], (m.get(c.owner[i]) || 0) + 1);
+    });
+    state.split.clear();
+    for (const [tid, m] of cnt) state.owner.set(tid, [...m].sort((a, b) => b[1] - a[1])[0][0]);
+  }
+
+  async function runRealWar(step) {
+    rw.cells = buildCells();
+    if (!rw.cells) return;
+    state.finalShown = true; // 현실 전쟁에는 결승전 안내가 없어요
+    drawCells();
+    showStage("⚔️ 전선", "룰렛 없이 국경에서 땅을 조금씩 뺏어요", false);
+    const c = rw.cells;
+    // 나라마다 사기(기세)가 오르락내리락 → 누가 이길지 몰라요
+    const morale = new Map([...state.nations.keys()].map((id) => [id, 1]));
+    let tick = 0;
+    const lastBy = new Map();
+    while (aliveNations().length > 1 && !isJointWin()) {
+      tick++;
+      if (tick % 6 === 1) {
+        state.turn++;
+        updateHud();
+        for (const [id, m] of morale) morale.set(id, Math.min(1.8, Math.max(0.4, m + (Math.random() - 0.5) * 0.4)));
+      }
+      // 전선(적과 맞닿은 칸 쌍) 모으기
+      const front = [];
+      for (let i = 0; i < c.pts.length; i++) {
+        for (const j of c.nb[i]) if (i < j && c.owner[i] !== c.owner[j] && !friendly(c.owner[i], c.owner[j])) front.push([i, j]);
+      }
+      // 맞닿은 적이 없으면 바다 건너 가장 가까운 적에게 상륙해요
+      if (!front.length) {
+        let best = null;
+        for (let i = 0; i < c.pts.length; i++) {
+          for (let j = i + 1; j < c.pts.length; j++) {
+            if (c.owner[i] === c.owner[j] || friendly(c.owner[i], c.owner[j])) continue;
+            const dd = Math.hypot(c.pts[i][0] - c.pts[j][0], c.pts[i][1] - c.pts[j][1]);
+            if (!best || dd < best[2]) best = [i, j, dd];
+          }
+        }
+        if (!best) break;
+        c.nb[best[0]].push(best[1]);
+        c.nb[best[1]].push(best[0]);
+        addLog(`🚢 ${flagTag(state.nations.get(c.owner[best[0]]))} ↔ ${flagTag(state.nations.get(c.owner[best[1]]))} 바다 건너 전선이 열렸어요`);
+        continue;
+      }
+      // 이번 틱에 싸우는 곳 몇 군데
+      const fights = Math.max(1, Math.min(6, Math.round(front.length / 30)));
+      const changed = new Set();
+      for (let k = 0; k < fights; k++) {
+        const [i, j] = front[Math.floor(Math.random() * front.length)];
+        const A = state.nations.get(c.owner[i]), B = state.nations.get(c.owner[j]);
+        if (!A || !B || c.owner[i] === c.owner[j]) continue;
+        // 승률·기술 차이는 반만 반영하고, 사기(기세)가 크게 흔들어요 → 약한 나라도 이길 수 있어요
+        const wc = 0.5 + (winChance(A, B) - 0.5) * 0.5;
+        const pa = wc * morale.get(A.id), pb = (1 - wc) * morale.get(B.id);
+        const aWins = Math.random() < pa / (pa + pb);
+        const [w, l, cell] = aWins ? [A, B, j] : [B, A, i];
+        // 남북한 중 누가 뺏어도 대한민국 땅으로
+        const taker = koreaSplitPartner(w.id) ? KOREA_ID : w.id;
+        c.owner[cell] = taker;
+        paintCell(cell);
+        c.els[cell].classed("rw-hit", false);
+        c.els[cell].node().getBoundingClientRect(); // 반짝 효과 다시 시작
+        c.els[cell].classed("rw-hit", true);
+        morale.set(w.id, Math.min(1.6, morale.get(w.id) + 0.01));
+        changed.add(l.id);
+        lastBy.set(l.id, taker);
+      }
+      // 칸이 하나도 없는 나라는 멸망
+      for (const id of changed) {
+        const n = state.nations.get(id);
+        if (!n.alive || c.owner.includes(id)) continue;
+        n.alive = false;
+        const by = state.nations.get(lastBy.get(id)) || aliveNations()[0];
+        by.wins++;
+        if (by.tech) by.tech = clampTech(by.tech + 15 + Math.random() * 25);
+        state.alliances = state.alliances.filter(([a, b]) => a !== id && b !== id);
+        addLog(`💀 ${flagTag(n)} 멸망! 마지막 땅을 잃었어요`);
+        SOUND.sfx.final();
+      }
+      if (tick % 3 === 0 || changed.size) {
+        syncOwnersFromCells();
+        drawRealLabels();
+        if (tick % 3 === 0) renderInfo();
+      }
+      await step(wait(450));
+    }
+    syncOwnersFromCells();
+  }
+
   async function runGame(token) {
     const step = makeStep(token);
     try {
       await step(zoomToNations(aliveNations().map((n) => n.id), 900));
       await step(showIntro());
+      if (realWar) await runRealWar(step);
       while (aliveNations().length > 1 && !isJointWin()) {
         await playTurn(step);
+      }
+      if (rw.cells) {
+        clearCells();
+        paintAll();
       }
       const left = reviveFixedPartners(aliveNations());
       left.length > 1 ? showJointVictory(left) : showVictory(left[0]);
@@ -1668,6 +1842,14 @@
     clearFx();
     setFocus([]);
 
+    await checkFinalDuel(step);
+    const alive = aliveNations();
+
+    // 1) 이번 차례 나라 뽑기
+    return playTurnRest(step, alive);
+  }
+
+  async function checkFinalDuel(step) {
     // 0) 나라 2개만 남으면 결승전!
     const alive = aliveNations();
     if (alive.length === 2 && !state.finalShown && !friendly(alive[0].id, alive[1].id)) {
@@ -1682,7 +1864,9 @@
       const kr = { id: KOREA_ID, ids: [KOREA_ID, NORTH_KOREA_ID], name: MERGED_KOREA_NAME, a2: kS.a2, a2b: kN.a2, en: "NORTH, SOUTH KOREA" };
       await step(showFinalDuel(kr, foe[0]));
     }
+  }
 
+  async function playTurnRest(step, alive) {
     // 1) 이번 차례 나라 뽑기
     // 남북한은 합체! 둘 다 살아 있으면 룰렛에서 한 칸("대조선공화국")으로 같이 움직여요 (눈·국기는 따로)
     const { koreaBoth, pool, segs } = turnSegs(alive);
@@ -2154,7 +2338,18 @@
     }
   })();
   // 나라마다 정해지는 차분한 단색 (국기 대신)
+  // 게임에 나온 나라끼리는 서로 잘 구분되는 색을 차례로 줘요
+  const REAL_PALETTE = ["#b85450", "#5b8bb5", "#d2a03c", "#6d9f5a", "#8e6bb0", "#c9794a", "#4fa3a0", "#b5638f", "#8a8f3c", "#5d6fbf",
+    "#c45c6b", "#3f8f6f", "#a3784e", "#7fa6c9", "#c2b04a", "#9b5b4b", "#6a8caa", "#b98bc2", "#5f9c3e", "#d08a8a"];
+  const realColorMap = new Map();
+  function assignRealColors(ids) {
+    realColorMap.clear();
+    [...ids].forEach((id, i) => {
+      if (i < REAL_PALETTE.length) realColorMap.set(id, REAL_PALETTE[i]);
+    });
+  }
   function realColor(id) {
+    if (realColorMap.has(id)) return realColorMap.get(id);
     let h = 0;
     for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360;
     h = (h * 47) % 360;
@@ -2168,6 +2363,7 @@
       /* 무시 */
     }
     mapArea.classList.toggle("realwar", on);
+    SOUND.setSerious(on); // 효과음은 그대로, 배경음만 진지하게
     $("btn-real").classList.toggle("on", on);
     $("btn-real").textContent = on ? "🎖️ 현실 전쟁 켜짐" : "🎖️ 현실 전쟁";
     paintAll();
@@ -3125,6 +3321,7 @@
     state.paused = false;
     flushResumers();
     state.phase = "setup";
+    clearCells();
     state.nations.clear();
     state.alliances = [];
     clearFx();
@@ -3199,6 +3396,9 @@
     state.finalShown = false;
     $("final-duel").hidden = true;
     document.body.classList.remove("final-mode");
+    clearCells();
+    // 큰 나라부터 잘 보이는 색
+    assignRealColors([...state.selected].sort((a, b) => (territories.get(b)?.size || 0) - (territories.get(a)?.size || 0)));
     state.nations.clear();
     state.owner.clear();
     state.split.clear();
