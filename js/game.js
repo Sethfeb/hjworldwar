@@ -2216,7 +2216,7 @@
     $("hud-turn").textContent = `${state.turn}턴`;
     const alive = aliveNations();
     $("hud-left").textContent =
-      state.finalShown && alive.length === 2
+      state.finalShown && alive.length === 2 && !rw.cells
         ? `🏆 FINAL DUEL · ${alive[0].name} vs ${alive[1].name}`
         : `남은 나라 ${alive.length}`;
   }
