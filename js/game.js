@@ -1444,7 +1444,7 @@
   function powerOf(n) {
     const bonus = Math.min(MAX_BONUS, WIN_BONUS * n.wins);
     // 현실적 전쟁: 기술 연도가 앞설수록 세져요 (2500년 기준 ±15%p)
-    const tech = realWar && n.tech ? ((n.tech - 2500) / 500) * 0.15 : 0;
+    const tech = 0; // 현실 전쟁의 기술 차이는 전선 싸움에서 따로 크게 반영해요
     return Math.min(1, Math.max(0, n.rate / 100 + bonus + (n.boost || 0) + tech));
   }
 
@@ -1797,7 +1797,8 @@
         let best = null, bw = -1;
         for (let k = 0; k < 12; k++) {
           const e = front[Math.floor(Math.random() * front.length)];
-          const w = Math.max(around(e[1], c.owner[e[0]]), around(e[0], c.owner[e[1]])) ** 2 + Math.random();
+          const ta = state.nations.get(c.owner[e[0]])?.tech || TECH_MIN, tb = state.nations.get(c.owner[e[1]])?.tech || TECH_MIN;
+          const w = (Math.max(around(e[1], c.owner[e[0]]), around(e[0], c.owner[e[1]])) ** 2 + Math.random()) * (1 + Math.abs(ta - tb) / 250);
           if (w > bw) { bw = w; best = e; }
         }
         return best;
@@ -1808,8 +1809,10 @@
         if (!A || !B || c.owner[i] === c.owner[j]) continue;
         // 승률·기술 차이는 반만 반영하고, 사기(기세)가 크게 흔들어요 → 약한 나라도 이길 수 있어요
         const wc = 0.5 + (winChance(A, B) - 0.5) * 0.5;
-        const pa = wc * morale.get(A.id), pb = (1 - wc) * morale.get(B.id);
-        const aWins = Math.random() < pa / (pa + pb);
+        // 기술 차이가 크게 먹혀요: 100년 앞서면 약 1.8배, 300년이면 약 6배, 500년이면 약 20배 잘 이겨요
+        const techEdge = Math.exp(((A.tech || TECH_MIN) - (B.tech || TECH_MIN)) / 165);
+        const odds = (wc / (1 - wc)) * techEdge * (morale.get(A.id) / morale.get(B.id));
+        const aWins = Math.random() < odds / (1 + odds);
         const [w, l, cell] = aWins ? [A, B, j] : [B, A, i];
         // 남북한 중 누가 뺏어도 대한민국 땅으로
         const taker = koreaSplitPartner(w.id) ? KOREA_ID : w.id;
