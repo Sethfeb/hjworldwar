@@ -1716,15 +1716,12 @@
     const c = rw.cells;
     if (!rw.g) rw.g = gEmpire.append("g").attr("class", "rw-cells");
     rw.g.selectAll("*").remove();
-    const clipOf = new Map();
-    for (const tid of new Set(c.tid)) {
-      const id = `rwc-${tid}`;
-      defs.select(`#${id}`).remove();
-      defs.append("clipPath").attr("id", id).append("path").attr("d", territories.get(tid).el.attr("d"));
-      clipOf.set(tid, id);
-    }
-    c.els = c.pts.map((_, i) => rw.g.append("path").attr("d", c.vor.renderCell(i))
-      .attr("clip-path", `url(#${clipOf.get(c.tid[i])})`));
+    // 모든 땅을 하나로 묶어 잘라요 → 국경 사이에 틈(옛 색 조각)이 안 남아요
+    defs.select("#rwc-all").remove();
+    const clip = defs.append("clipPath").attr("id", "rwc-all");
+    for (const tid of new Set(c.tid)) clip.append("path").attr("d", territories.get(tid).el.attr("d"));
+    const inner = rw.g.append("g").attr("clip-path", "url(#rwc-all)");
+    c.els = c.pts.map((_, i) => inner.append("path").attr("d", c.vor.renderCell(i)));
     for (let i = 0; i < c.pts.length; i++) paintCell(i);
   }
   function paintCell(i) {
@@ -1858,6 +1855,35 @@
         lastBy.set(c.owner[q], o0);
         c.owner[q] = o0;
         paintCell(q);
+      }
+      // 떨어져 나온 작은 조각(그 나라의 가장 큰 덩어리가 아닌 5칸 이하)은 둘러싼 나라에 넘어가요
+      if (tick % 3 === 0) {
+        const comp = new Int32Array(c.pts.length).fill(-1), comps = [];
+        for (let q = 0; q < c.pts.length; q++) {
+          if (comp[q] >= 0) continue;
+          const o = c.owner[q], list = [q];
+          comp[q] = comps.length;
+          for (let h = 0; h < list.length; h++) {
+            for (const x of c.nb[list[h]]) if (comp[x] < 0 && c.owner[x] === o) { comp[x] = comps.length; list.push(x); }
+          }
+          comps.push({ o, list });
+        }
+        const biggest = new Map();
+        for (const k of comps) if ((biggest.get(k.o) || 0) < k.list.length) biggest.set(k.o, k.list.length);
+        for (const k of comps) {
+          if (k.list.length > 5 || k.list.length === biggest.get(k.o)) continue;
+          const cnt = new Map();
+          for (const q of k.list) for (const x of c.nb[q]) if (c.owner[x] !== k.o) cnt.set(c.owner[x], (cnt.get(c.owner[x]) || 0) + 1);
+          if (!cnt.size) continue; // 바다 위 섬 조각은 그대로
+          const [to] = [...cnt].sort((a, b) => b[1] - a[1])[0];
+          if (friendly(to, k.o) && to !== KOREA_ID) continue;
+          for (const q of k.list) {
+            c.owner[q] = to;
+            paintCell(q);
+          }
+          changed.add(k.o);
+          lastBy.set(k.o, to);
+        }
       }
       // 칸이 하나도 없는 나라는 멸망
       for (const id of changed) {
