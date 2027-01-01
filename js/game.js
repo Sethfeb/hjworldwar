@@ -48,6 +48,7 @@
   let zoom;
   let currentK = 1;
   let gRoot, gEmpire, gLand, gEyes, gFx, defs;
+  let gLabels = null;
   const geomById = new Map(); // 땅 id → 지도 데이터 조각 (국경 합치기용)
   let gOver = null;
   let eraRemnant = null;
@@ -597,6 +598,7 @@
       .attr("fill", "#fff").style("stroke", "none").style("pointer-events", "none");
     gOver = gRoot.append("g").attr("class", "era-over"); // 시대 땅은 다른 나라 위에 그려요
     gEyes = gRoot.append("g");
+    gLabels = gRoot.append("g").attr("class", "real-labels");
     gFx = gRoot.append("g");
 
     for (const geo of WORLD.objects.countries.geometries) if (geo.id) geomById.set(geo.id, geo);
@@ -786,6 +788,7 @@
   function paintAll() {
     for (const t of territories.values()) paint(t);
     paintEmpires();
+    drawRealLabels();
   }
 
   // 한 나라가 가진 땅을 하나로 합쳐 그려요: 맞닿은 땅 사이 국경선은 사라지고,
@@ -891,7 +894,7 @@
     });
     gRoot.selectAll("path.empire")
       .attr("d", (d) => d.d)
-      .attr("fill", (d) => customColors[d.owner] || `url(#emp-${d.key})`)
+      .attr("fill", (d) => customColors[d.owner] || (realWar ? realColor(d.owner) : `url(#emp-${d.key})`))
       .classed("focus", (d) => focusSet.has(d.owner))
       .each((d) => {
         const [[x0, y0], [x1, y1]] = d.bounds;
@@ -1440,7 +1443,9 @@
   // 지금 승률 = 정한 승률 + 이긴 횟수 보너스(1번당 +4%p, 최대 +20%p) + 파워 업/다운, 0~100%
   function powerOf(n) {
     const bonus = Math.min(MAX_BONUS, WIN_BONUS * n.wins);
-    return Math.min(1, Math.max(0, n.rate / 100 + bonus + (n.boost || 0)));
+    // 현실적 전쟁: 기술 연도가 앞설수록 세져요 (2500년 기준 ±15%p)
+    const tech = realWar && n.tech ? ((n.tech - 2500) / 500) * 0.15 : 0;
+    return Math.min(1, Math.max(0, n.rate / 100 + bonus + (n.boost || 0) + tech));
   }
 
   // 두 나라 승률을 맞붙이기: 승률은 "50% 나라와 싸울 때 이길 확률"이에요.
@@ -1926,6 +1931,7 @@
     }
     loser.alive = false;
     winner.wins++;
+    if (winner.tech) winner.tech = clampTech(winner.tech + 15 + Math.random() * 25); // 이기면 기술 발전
     state.alliances = state.alliances.filter(([a, b]) => a !== loser.id && b !== loser.id);
     paint(territories.get(loser.id));
     spreadConquest(partner ? state.nations.get(KOREA_ID) : winner, lost);
@@ -1998,7 +2004,7 @@
         ({ n, lands }, i) =>
           `<li class="${n.alive ? "" : "out"}"><span class="num">${i + 1}</span>` +
           `<img class="flag-sm" src="${FLAG(n.a2)}" alt=""><span class="name">${n.name}</span>${teamBadge(n.team)}` +
-          `<span class="stat">땅 ${lands} · 승 ${n.wins} · ${n.boost > 0 ? "💪" : n.boost < 0 ? "🔻" : ""}${Math.round(powerOf(n) * 100)}%</span>` +
+          `<span class="stat">땅 ${lands} · 승 ${n.wins} · ${realWar ? `🔬${n.tech} · ` : ""}${n.boost > 0 ? "💪" : n.boost < 0 ? "🔻" : ""}${Math.round(powerOf(n) * 100)}%</span>` +
           (!n.alive && state.phase === "game"
             ? `<button class="btn small revive-btn" data-revive="${n.id}" title="원래 땅을 돌려받고 다시 참가해요">✨ 부활</button>`
             : "") +
@@ -2138,6 +2144,71 @@
 
   // ───────────────────────── 🧊 3D 모드 ─────────────────────────
   // 지도를 비스듬히 눕히고, 나라마다 국기·눈이 그려진 컨트리볼이 서 있어요. 셀수록 강한 총!
+  // 🎖️ 현실적 전쟁 모드
+  const REALWAR_KEY = "hjworldwar.realwar";
+  let realWar = (() => {
+    try {
+      return localStorage.getItem(REALWAR_KEY) === "1";
+    } catch {
+      return false;
+    }
+  })();
+  // 나라마다 정해지는 차분한 단색 (국기 대신)
+  function realColor(id) {
+    let h = 0;
+    for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360;
+    h = (h * 47) % 360;
+    return `hsl(${h}, 32%, ${44 + (h % 3) * 6}%)`;
+  }
+  function setRealWar(on) {
+    realWar = on;
+    try {
+      localStorage.setItem(REALWAR_KEY, on ? "1" : "0");
+    } catch {
+      /* 무시 */
+    }
+    mapArea.classList.toggle("realwar", on);
+    $("btn-real").classList.toggle("on", on);
+    $("btn-real").textContent = on ? "🎖️ 현실 전쟁 켜짐" : "🎖️ 현실 전쟁";
+    paintAll();
+    renderInfo();
+  }
+  // 기술 연도: 최소 2000년 ~ 최대 3000년 (승률이 높을수록 앞선 기술, 이기면 발전)
+  const TECH_MIN = 2000, TECH_MAX = 3000;
+  const clampTech = (y) => Math.round(Math.min(TECH_MAX, Math.max(TECH_MIN, y)));
+  function startTech(rate) {
+    return clampTech(TECH_MIN + rate * 10 + (Math.random() - 0.5) * 300);
+  }
+  // 나라 본명 라벨 (본토를 가진 나라만, 땅 크기에 맞춰 글씨 크기)
+  function drawRealLabels() {
+    if (!gLabels) return;
+    const list = [];
+    if (realWar && state.phase === "game") {
+      for (const n of state.nations.values()) {
+        if (!n.alive) continue;
+        let best = null;
+        for (const [tid, o] of state.owner) {
+          if (o !== n.id) continue;
+          const t = territories.get(tid);
+          if (t && t.anchor && (!best || t.size > best.size)) best = t;
+        }
+        if (best) list.push({ n, t: best });
+      }
+    }
+    const sel = gLabels.selectAll("text.real-label").data(list, (d) => d.n.id);
+    sel.exit().remove();
+    const ent = sel.enter().append("text").attr("class", "real-label");
+    ent.append("tspan").attr("class", "nm");
+    ent.append("tspan").attr("class", "tech");
+    gLabels.selectAll("text.real-label").each(function (d) {
+      const fs = Math.min(14, Math.max(2.2, d.t.size * 0.09));
+      const name = OFFICIAL_NAMES[d.n.id] || d.n.name;
+      const el = d3.select(this).attr("x", d.t.anchor[0]).attr("y", d.t.anchor[1]).attr("font-size", fs).attr("stroke-width", fs * 0.22);
+      el.select(".nm").text(d.n.id === KOREA_ID && customNames[KOREA_ID] ? d.n.name : name);
+      el.select(".tech").attr("x", d.t.anchor[0]).attr("dy", fs * 1.15).attr("font-size", fs * 0.8).text(`🔬 ${d.n.tech || TECH_MIN}년`);
+    });
+  }
+
   const MODE3D_KEY = "hjworldwar.mode3d";
   let mode3d = (() => {
     try {
@@ -3134,7 +3205,7 @@
     for (const id of state.selected) {
       const t = territories.get(id);
       state.nations.set(id, {
-        id, a2: t.a2, name: t.name, wins: 0, alive: true, rate: rateOf(id), boost: 0,
+        id, a2: t.a2, name: t.name, wins: 0, alive: true, rate: rateOf(id), boost: 0, tech: startTech(rateOf(id)),
         team: state.teamMode ? state.teams.get(id) || 0 : 0,
       });
       state.owner.set(id, id);
@@ -3224,6 +3295,8 @@
     $("top10-form").addEventListener("submit", onTop10Submit);
     $("btn-real-power").onclick = toggleRealPower;
     $("btn-3d").onclick = () => setMode3d(!mode3d);
+    $("btn-real").onclick = () => setRealWar(!realWar);
+    setRealWar(realWar);
     setMode3d(mode3d);
     $("btn-podium").onclick = () => showPodium("size");
     $("btn-champs").onclick = () => showPodium("wins");
