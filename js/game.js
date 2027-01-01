@@ -591,11 +591,6 @@
     gRoot = svg.append("g");
     gEmpire = gRoot.append("g").attr("class", "empires");
     gLand = gRoot.append("g");
-    // 남극이 언제나 지도 맨 아래까지 붙어 있게, 남극 아래쪽을 흰 바닥으로 채워요
-    const floorY = projection([0, -78])[1];
-    gLand.append("rect").attr("class", "land polar polar-floor")
-      .attr("x", -W).attr("y", floorY).attr("width", W * 3).attr("height", Math.max(H * 2, H - floorY + H))
-      .attr("fill", "#fff").style("stroke", "none").style("pointer-events", "none");
     gOver = gRoot.append("g").attr("class", "era-over"); // 시대 땅은 다른 나라 위에 그려요
     gEyes = gRoot.append("g");
     gLabels = gRoot.append("g").attr("class", "real-labels");
@@ -1758,6 +1753,7 @@
     const morale = new Map([...state.nations.keys()].map((id) => [id, 1]));
     let tick = 0;
     const lastBy = new Map();
+    const peak = new Map();
     while (aliveNations().length > 1 && !isJointWin()) {
       tick++;
       if (tick % 6 === 1) {
@@ -1883,6 +1879,46 @@
           }
           changed.add(k.o);
           lastBy.set(k.o, to);
+        }
+      }
+      // 🏳️ 땅을 많이 잃은 나라는 가끔 항복해요: 대부분은 공격하던 나라에게, 근처 나라도 살짝 가져가요
+      if (tick % 6 === 3) {
+        const have = new Map(), taken = new Map();
+        c.owner.forEach((o, q) => {
+          have.set(o, (have.get(o) || 0) + 1);
+          const og = c.orig[q];
+          if (o !== og) {
+            if (!taken.has(og)) taken.set(og, new Map());
+            taken.get(og).set(o, (taken.get(og).get(o) || 0) + 1);
+          }
+        });
+        for (const n of aliveNations()) {
+          const now = have.get(n.id) || 0;
+          peak.set(n.id, Math.max(peak.get(n.id) || 0, now));
+          if (!now || now > peak.get(n.id) * 0.45 || Math.random() > 0.18) continue;
+          if (n.id === NORTH_KOREA_ID && rw.nkGiving) continue;
+          // 가장 많이 빼앗아 간 나라가 주된 공격국
+          const tk = [...(taken.get(n.id) || new Map())].filter(([o]) => state.nations.get(o)?.alive && !friendly(o, n.id));
+          if (!tk.length) continue;
+          const main = tk.sort((a, b) => b[1] - a[1])[0][0];
+          const extra = new Map();
+          for (let q = 0; q < c.pts.length; q++) {
+            if (c.owner[q] !== n.id) continue;
+            const side = c.nb[q].map((x) => c.owner[x]).find((o) => o !== n.id && o !== main && state.nations.get(o)?.alive && !friendly(o, n.id));
+            const to = side && Math.random() < 0.6 ? side : main;
+            c.owner[q] = to;
+            paintCell(q);
+            if (to !== main) extra.set(to, (extra.get(to) || 0) + 1);
+          }
+          n.alive = false;
+          n.surrendered = true;
+          const M = state.nations.get(main);
+          M.wins++;
+          if (M.tech) M.tech = clampTech(M.tech + 15 + Math.random() * 25, M.id);
+          state.alliances = state.alliances.filter(([a, b]) => a !== n.id && b !== n.id);
+          const others = [...extra.keys()].map((o) => flagTag(state.nations.get(o))).join(", ");
+          addLog(`🏳️ ${flagTag(n)} 항복! 땅은 대부분 ${flagTag(M)}에게${others ? `, 일부는 ${others}에게` : ""} 넘어가요`);
+          SOUND.sfx.final();
         }
       }
       // 칸이 하나도 없는 나라는 멸망
