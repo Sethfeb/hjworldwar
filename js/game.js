@@ -889,7 +889,7 @@
     });
     gRoot.selectAll("path.empire")
       .attr("d", (d) => d.d)
-      .attr("fill", (d) => customColors[d.owner] || (realWar ? realColor(d.owner) : `url(#emp-${d.key})`))
+      .attr("fill", (d) => customColors[d.owner] || (realWar && d.owner !== KOREA_ID ? realColor(d.owner) : `url(#emp-${d.key})`))
       .classed("focus", (d) => focusSet.has(d.owner))
       .each((d) => {
         const [[x0, y0], [x1, y1]] = d.bounds;
@@ -1717,20 +1717,47 @@
     for (const tid of new Set(c.tid)) clip.append("path").attr("d", territories.get(tid).el.attr("d"));
     const inner = rw.g.append("g").attr("clip-path", "url(#rwc-all)");
     c.els = c.pts.map((_, i) => inner.append("path").attr("d", c.vor.renderCell(i)));
+    fitKoreaFlag();
     for (let i = 0; i < c.pts.length; i++) paintCell(i);
   }
   function paintCell(i) {
-    const col = customColors[rw.cells.owner[i]] || realColor(rw.cells.owner[i]);
+    const o = rw.cells.owner[i];
+    // 우리나라(대한민국)만 태극기, 다른 나라는 단색
+    const col = o === KOREA_ID && !customColors[o] ? "url(#rw-kr)" : customColors[o] || realColor(o);
     rw.cells.els[i].attr("fill", col).attr("stroke", col).attr("stroke-width", rw.S * 0.12);
+  }
+  // 태극기 무늬를 지금 대한민국 땅 전체(칸들) 크기에 맞춰요
+  function fitKoreaFlag() {
+    const c = rw.cells;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    c.owner.forEach((o, i) => {
+      if (o !== KOREA_ID) return;
+      const [x, y] = c.pts[i];
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    });
+    if (x0 === Infinity) return;
+    const pad = rw.S;
+    const b = [[x0 - pad, y0 - pad], [x1 + pad, y1 + pad]];
+    let pat = defs.select("#rw-kr");
+    if (pat.empty()) {
+      pat = defs.append("pattern").attr("id", "rw-kr").attr("patternUnits", "userSpaceOnUse");
+      pat.append("image").attr("preserveAspectRatio", "none");
+    }
+    const key = b.flat().map((v) => Math.round(v)).join(",");
+    if (pat.attr("data-k") === key) return;
+    pat.attr("data-k", key).attr("x", b[0][0]).attr("y", b[0][1]).attr("width", b[1][0] - b[0][0]).attr("height", b[1][1] - b[0][1]);
+    setFlag(pat.select("image"), b, territories.get(KOREA_ID).a2);
   }
   function clearCells() {
     if (rw.g) rw.g.remove();
     rw.g = null;
     rw.cells = null;
     defs.selectAll("clipPath[id^='rwc-']").remove();
+    defs.select("#rw-kr").remove();
   }
   // 칸 주인으로 땅 주인(다수결)을 다시 정해요 → 순위·라벨이 맞춰져요
   function syncOwnersFromCells() {
+    fitKoreaFlag();
     const c = rw.cells, cnt = new Map();
     c.tid.forEach((tid, i) => {
       if (!cnt.has(tid)) cnt.set(tid, new Map());
@@ -2597,7 +2624,7 @@
       const c = rw.cells, groups = new Map();
       c.tid.forEach((tid, i) => {
         const o = c.owner[i];
-        if (o === c.orig[i]) return;
+        if (o === c.orig[i] || o === KOREA_ID) return; // 태극기 땅은 이름 없이도 알아볼 수 있어요
         const k = `${tid}|${o}`;
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(i);
