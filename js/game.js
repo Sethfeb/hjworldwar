@@ -750,6 +750,13 @@
         lids.append("circle").attr("class", "pupil").attr("cx", cx).attr("cy", 0).attr("r", r * 0.5).datum(cx)
       );
     }
+    // 화난 눈썹: 가운데 쪽으로 내려가요
+    for (const side of [-1, 1]) {
+      const cx = side * r * 1.15;
+      g.append("path").attr("class", "brow")
+        .attr("d", `M${cx + side * r * 1.1},${-r * 1.3} L${cx - side * r * 0.8},${-r * 0.35}`)
+        .attr("stroke-width", r * 0.5);
+    }
     return { g, pupils, r };
   }
 
@@ -1628,7 +1635,7 @@
   function showIntro() {
     const el = $("intro");
     $("intro-area").textContent = state.areaEn || AREA_EN[state.area] || areaEn(state.area);
-    $("intro-count").textContent = `${state.nations.size} NATIONS · 1 WINNER`;
+    $("intro-count").innerHTML = `${state.nations.size} COUNTRIES<span class="win">1 WINNER</span>`;
     el.hidden = false;
     el.classList.remove("play");
     void el.offsetWidth; // 애니메이션 다시 시작
@@ -1668,7 +1675,7 @@
         const off = (Math.round(y / (S * 0.866)) % 2) * S * 0.5;
         for (let x = Math.floor(x0 / S) * S + off; x <= x1; x += S) {
           if (!cv.isPointInPath(L.p2, x, y)) continue;
-          pts.push([x + (Math.random() - 0.5) * S * 0.2, y + (Math.random() - 0.5) * S * 0.2]);
+          pts.push([x + (Math.random() - 0.5) * S * 0.6, y + (Math.random() - 0.5) * S * 0.6]);
           cellTid.push(L.tid);
           owner.push(L.o);
           got++;
@@ -1724,7 +1731,7 @@
     const o = rw.cells.owner[i];
     // 우리나라(대한민국)만 태극기, 다른 나라는 단색
     const col = o === KOREA_ID && !customColors[o] ? "url(#rw-kr)" : customColors[o] || realColor(o);
-    rw.cells.els[i].attr("fill", col).attr("stroke", col).attr("stroke-width", rw.S * 0.12);
+    rw.cells.els[i].attr("fill", col); // 칸 테두리(주 경계선)는 CSS로 옅게
   }
   // 태극기 무늬를 지금 대한민국 땅 전체(칸들) 크기에 맞춰요
   function fitKoreaFlag() {
@@ -2349,12 +2356,11 @@
     spreadConquest(partner ? state.nations.get(KOREA_ID) : winner, lost);
   }
 
-  // 정복한 땅이 이긴 나라와 가장 가까운 쪽부터 이긴 나라 국기(색)로 퍼져 나가요
-  const SPREAD_MS = 3500; // 땅이 퍼지는 시간 (천천히)
+  // 정복한 땅이 왼쪽부터 오른쪽까지 4초에 걸쳐 이긴 나라 국기(색)로 차지돼요
+  const SPREAD_MS = 4000; // 땅을 차지하는 시간 (보통 속도에서 4초)
   let spreadSeq = 0;
   function spreadConquest(winner, lost) {
     const ms = SPREAD_MS / Math.sqrt(state.speed); // 빠르게 해도 너무 빨라지지 않게
-    const from = anchorOf(winner.id);
     const tok = state.runId;
     const id = `spread-${++spreadSeq}`;
     // 진 땅 전체를 덮는 국기 하나
@@ -2373,21 +2379,16 @@
       setFlag(pat.append("image").attr("preserveAspectRatio", "none"), all, winner.a2);
       fill = `url(#${id})`;
     }
-    const made = [];
-    lost.forEach((tid, i) => {
+    // 왼쪽 끝에서 오른쪽 끝으로 한 줄로 밀고 가요 (여기저기 흩어지지 않게)
+    const clip = defs.append("clipPath").attr("id", `${id}-c`);
+    const rect = clip.append("rect").attr("x", x0 - 1).attr("y", y0 - 1).attr("width", 0).attr("height", y1 - y0 + 2);
+    const made = [clip];
+    for (const tid of lost) {
       const t = territories.get(tid);
-      const [[bx0, by0], [bx1, by1]] = t.bounds;
-      // 땅 상자에서 이긴 나라와 가장 가까운 점부터 원이 커져요
-      const sx = Math.min(bx1, Math.max(bx0, from[0]));
-      const sy = Math.min(by1, Math.max(by0, from[1]));
-      const R = Math.max(...[[bx0, by0], [bx1, by0], [bx0, by1], [bx1, by1]].map(([x, y]) => Math.hypot(x - sx, y - sy))) + 2;
-      const clip = defs.append("clipPath").attr("id", `${id}-c${i}`);
-      const circle = clip.append("circle").attr("cx", sx).attr("cy", sy).attr("r", 0);
-      const el = gOver.append("path").attr("class", "spread").attr("d", t.el.attr("d"))
-        .attr("fill", fill).attr("clip-path", `url(#${id}-c${i})`);
-      circle.transition().duration(ms).ease(d3.easeCubicInOut).attr("r", R);
-      made.push(clip, el);
-    });
+      made.push(gOver.append("path").attr("class", "spread").attr("d", t.el.attr("d"))
+        .attr("fill", fill).attr("clip-path", `url(#${id}-c)`));
+    }
+    rect.transition().duration(ms).ease(d3.easeLinear).attr("width", x1 - x0 + 2);
     setTimeout(() => {
       made.forEach((m) => m.remove());
       defs.select(`#${id}`).remove();
@@ -2567,8 +2568,8 @@
   })();
   // 나라마다 정해지는 차분한 단색 (국기 대신)
   // 게임에 나온 나라끼리는 서로 잘 구분되는 색을 차례로 줘요
-  const REAL_PALETTE = ["#b85450", "#5b8bb5", "#d2a03c", "#6d9f5a", "#8e6bb0", "#c9794a", "#4fa3a0", "#b5638f", "#8a8f3c", "#5d6fbf",
-    "#c45c6b", "#3f8f6f", "#a3784e", "#7fa6c9", "#c2b04a", "#9b5b4b", "#6a8caa", "#b98bc2", "#5f9c3e", "#d08a8a"];
+  const REAL_PALETTE = ["#c46a6a", "#7096c4", "#d4b868", "#86b273", "#a487c0", "#d28f5e", "#6db5b1", "#c282a6", "#a3a65e", "#7f8fd0",
+    "#d27d86", "#5fa383", "#b89472", "#93b8d8", "#d1c46e", "#b07a6c", "#7f9fbd", "#c4a0d0", "#7fae5c", "#dea0a0"]; // 전략 게임 지도 같은 부드러운 색
   const realColorMap = new Map();
   function assignRealColors(ids) {
     realColorMap.clear();
@@ -2642,7 +2643,31 @@
           const t = territories.get(tid);
           if (t && t.anchor && (!best || t.size > best.size)) best = t;
         }
-        if (best) list.push({ n, t: best });
+        if (!best) continue;
+        const fs0 = Math.min(14, Math.max(2.2, best.size * 0.09));
+        let place = { x: best.anchor[0], y: best.anchor[1], fs: fs0, ang: 0 };
+        // 히 상병(전략 게임 지도) 느낌: 나라 땅 모양을 따라 비스듬히, 땅 크기만큼 큰 글씨
+        if (rw.cells) {
+          const c = rw.cells, idx = [];
+          c.owner.forEach((o, i) => o === n.id && idx.push(i));
+          if (idx.length) {
+            const mx = idx.reduce((a, i) => a + c.pts[i][0], 0) / idx.length, my = idx.reduce((a, i) => a + c.pts[i][1], 0) / idx.length;
+            let sxx = 0, syy = 0, sxy = 0;
+            for (const i of idx) {
+              const dx = c.pts[i][0] - mx, dy = c.pts[i][1] - my;
+              sxx += dx * dx; syy += dy * dy; sxy += dx * dy;
+            }
+            sxx /= idx.length; syy /= idx.length; sxy /= idx.length;
+            let ang = (0.5 * Math.atan2(2 * sxy, sxx - syy) * 180) / Math.PI;
+            ang = Math.max(-35, Math.min(35, ang));
+            const major = (sxx + syy) / 2 + Math.sqrt(((sxx - syy) / 2) ** 2 + sxy * sxy);
+            const L = 3.4 * Math.sqrt(major) + rw.S * 2;
+            const nm = (OFFICIAL_NAMES[n.id] || n.name).length;
+            const at = idx.reduce((b, i) => (Math.hypot(c.pts[i][0] - mx, c.pts[i][1] - my) < Math.hypot(c.pts[b][0] - mx, c.pts[b][1] - my) ? i : b), idx[0]);
+            place = { x: c.pts[at][0], y: c.pts[at][1], fs: Math.max(2, Math.min(48, L / (nm * 1.25))), ang };
+          }
+        }
+        list.push({ n, t: best, place });
       }
     }
     // 차지한 땅에도 누가 차지했는지 이름을 써요
@@ -2676,11 +2701,13 @@
     ent.append("tspan").attr("class", "nm");
     ent.append("tspan").attr("class", "tech");
     gLabels.selectAll("text.real-label:not(.occ-label)").each(function (d) {
-      const fs = Math.min(14, Math.max(2.2, d.t.size * 0.09));
+      const { x, y, fs, ang } = d.place;
       const name = OFFICIAL_NAMES[d.n.id] || d.n.name;
-      const el = d3.select(this).attr("x", d.t.anchor[0]).attr("y", d.t.anchor[1]).attr("font-size", fs).attr("stroke-width", fs * 0.22);
+      const el = d3.select(this).attr("x", 0).attr("y", 0).attr("transform", `translate(${x},${y}) rotate(${ang.toFixed(1)})`)
+        .attr("font-size", fs).attr("stroke-width", fs * 0.08);
       el.select(".nm").text(d.n.id === KOREA_ID && customNames[KOREA_ID] ? d.n.name : name);
-      el.select(".tech").attr("x", d.t.anchor[0]).attr("dy", fs * 1.15).attr("font-size", fs * 0.8).text(`🔬 ${(d.n.tech || TECH_MIN).toLocaleString()}년`);
+      const tf = Math.max(1.6, Math.min(8, fs * 0.38));
+      el.select(".tech").attr("x", 0).attr("dy", fs * 0.55 + tf).attr("font-size", tf).text(`🔬 ${(d.n.tech || TECH_MIN).toLocaleString()}년`);
     });
   }
 

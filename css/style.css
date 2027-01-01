@@ -1,6 +1,6 @@
 :root {
-  --ocean: #a9d8f5;
-  --idle: #b5e655; /* 연두색: 참여하지 않는 나라 */
+  --ocean: #1a6fd4; /* AtlasPop처럼 진한 파란 바다 */
+  --idle: #4caf3c; /* 초록색: 참여하지 않는 나라 */
   --ink: #1f2a44;
   --muted: #3f4a63;
   --card: #ffffff;
@@ -197,7 +197,7 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
   vector-effect: non-scaling-stroke;
   transition: opacity 0.3s;
 }
-.land.idle { fill: var(--idle); }
+.land.idle { fill: var(--idle); stroke: #2e7d27; }
 .land.idle.polar { fill: #ffffff; stroke: #cfe3f1; } /* 남극·북극(대륙)은 흰색 */
 /* 참가 중인 땅은 투명하게: 아래의 합친 땅(.empire)이 국기와 바깥 국경선을 그려요 */
 .land.playing { fill: transparent; stroke: none; pointer-events: all; }
@@ -627,17 +627,33 @@ body.champ-map-mode .land.pickable { cursor: pointer; }
 .map-area:not(.mode3d) .balls3d-gl { display: none; }
 
 /* 🎖️ 현실적 전쟁 모드: 눈·국기 없이, 어두운 바다, 땅 위에 나라 본명 */
-.map-area.realwar { background: #1d3246; }
+.map-area.realwar { background: radial-gradient(ellipse at 50% 40%, #2b4a5e, #162a38 70%, #0f1f2a); }
 .map-area.realwar.mode3d { background: linear-gradient(#34506b, #1d3246 45%); }
 .map-area.realwar .eyes { visibility: hidden; }
 .map-area.realwar #balls3d { display: none; }
 .real-labels { pointer-events: none; }
-.real-label { font-weight: 800; fill: #fff; stroke: rgba(0, 0, 0, 0.75); paint-order: stroke; stroke-linejoin: round; text-anchor: middle; }
+.real-label { font-family: "Nanum Myeongjo", "AppleMyungjo", "Batang", "Noto Serif KR", serif; font-weight: 800; letter-spacing: .12em; fill: rgba(255,255,255,.93); stroke: rgba(20, 20, 30, 0.7); paint-order: stroke; stroke-linejoin: round; text-anchor: middle; dominant-baseline: middle; }
+.real-label .tech { font-family: system-ui, sans-serif; letter-spacing: 0; }
+.rw-cells path { stroke: rgba(0, 0, 0, 0.16); stroke-width: 0.35; vector-effect: non-scaling-stroke; }
 .real-label .tech { font-weight: 700; fill: #ffe27a; }
 .map-area:not(.realwar) .real-labels { display: none; }
-.map-area.realwar path.land.idle { fill: #5d6b55; stroke: #3c4838; }
+.map-area.realwar path.land.idle { fill: #6e6a54; stroke: #4b4838; }
 .rw-cells path.rw-hit { animation: rwHit .6s ease-out; }
 @keyframes rwHit { 0% { filter: brightness(1.35); } 100% { filter: none; } }
 .real-label.occ-label { fill: #ffe9c7; font-weight: 700; opacity: .92; }
 .tech-in { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; }
 .tech-in input { width: 74px; }
+
+/* ───── AtlasPop 느낌: 물결 무늬 파란 바다 + 가장자리 어둡게, 화난 눈, 굵은 타이틀 ───── */
+.map-area:not(.realwar) {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255,255,255,0) 55%, rgba(0,20,70,.45) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='40'%3E%3Cpath d='M0 20 Q15 12 30 20 T60 20 T90 20 T120 20' fill='none' stroke='%23ffffff' stroke-opacity='.10' stroke-width='2'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 40%, #2d8cf0, #1560c4 60%, #0d47a1);
+}
+.map-area.mode3d:not(.realwar) { background: radial-gradient(ellipse at 50% 40%, #2d8cf0, #1560c4 60%, #0d47a1); }
+.eyes .brow { stroke: #111; stroke-linecap: round; fill: none; }
+.intro-count { margin-top: 14px; font: 900 clamp(30px, 5.5vw, 72px)/1.02 "Arial Black", "Impact", sans-serif; letter-spacing: .02em; color: #fff;
+  -webkit-text-stroke: 3px #111; paint-order: stroke fill; text-shadow: 0 5px 0 #111, 0 8px 18px rgba(0,0,0,.5); }
+.intro-count .win { display: block; color: #ff2a2a; }
+.intro-title, .intro-area { -webkit-text-stroke: 2px #111; paint-order: stroke fill; }
