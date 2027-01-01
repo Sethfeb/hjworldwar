@@ -1810,7 +1810,7 @@
         // 승률·기술 차이는 반만 반영하고, 사기(기세)가 크게 흔들어요 → 약한 나라도 이길 수 있어요
         const wc = 0.5 + (winChance(A, B) - 0.5) * 0.5;
         // 기술 차이가 크게 먹혀요: 100년 앞서면 약 1.8배, 300년이면 약 6배, 500년이면 약 20배 잘 이겨요
-        const techEdge = Math.exp(((A.tech || TECH_MIN) - (B.tech || TECH_MIN)) / 165);
+        const techEdge = Math.exp(Math.max(-30, Math.min(30, ((A.tech || TECH_MIN) - (B.tech || TECH_MIN)) / 165)));
         const odds = (wc / (1 - wc)) * techEdge * (morale.get(A.id) / morale.get(B.id));
         const aWins = Math.random() < odds / (1 + odds);
         const [w, l, cell] = aWins ? [A, B, j] : [B, A, i];
@@ -1843,7 +1843,7 @@
         n.alive = false;
         const by = state.nations.get(lastBy.get(id)) || aliveNations()[0];
         by.wins++;
-        if (by.tech) by.tech = clampTech(by.tech + 15 + Math.random() * 25);
+        if (by.tech) by.tech = clampTech(by.tech + 15 + Math.random() * 25, by.id);
         state.alliances = state.alliances.filter(([a, b]) => a !== id && b !== id);
         addLog(`💀 ${flagTag(n)} 멸망! 마지막 땅을 잃었어요`);
         SOUND.sfx.final();
@@ -2157,7 +2157,7 @@
     }
     loser.alive = false;
     winner.wins++;
-    if (winner.tech) winner.tech = clampTech(winner.tech + 15 + Math.random() * 25); // 이기면 기술 발전
+    if (winner.tech) winner.tech = clampTech(winner.tech + 15 + Math.random() * 25, winner.id); // 이기면 기술 발전
     state.alliances = state.alliances.filter(([a, b]) => a !== loser.id && b !== loser.id);
     paint(territories.get(loser.id));
     spreadConquest(partner ? state.nations.get(KOREA_ID) : winner, lost);
@@ -2230,7 +2230,7 @@
         ({ n, lands }, i) =>
           `<li class="${n.alive ? "" : "out"}"><span class="num">${i + 1}</span>` +
           `<img class="flag-sm" src="${FLAG(n.a2)}" alt=""><span class="name">${n.name}</span>${teamBadge(n.team)}` +
-          `<span class="stat">땅 ${lands} · 승 ${n.wins} · ${realWar ? `🔬${n.tech} · ` : ""}${n.boost > 0 ? "💪" : n.boost < 0 ? "🔻" : ""}${Math.round(powerOf(n) * 100)}%</span>` +
+          `<span class="stat">땅 ${lands} · 승 ${n.wins} · ${realWar ? `🔬${(n.tech || TECH_MIN).toLocaleString()} · ` : ""}${n.boost > 0 ? "💪" : n.boost < 0 ? "🔻" : ""}${Math.round(powerOf(n) * 100)}%</span>` +
           (!n.alive && state.phase === "game"
             ? `<button class="btn small revive-btn" data-revive="${n.id}" title="원래 땅을 돌려받고 다시 참가해요">✨ 부활</button>`
             : "") +
@@ -2414,7 +2414,9 @@
   }
   // 기술 연도: 최소 2000년 ~ 최대 3000년 (승률이 높을수록 앞선 기술, 이기면 발전)
   const TECH_MIN = 2000, TECH_MAX = 3000;
-  const clampTech = (y) => Math.round(Math.min(TECH_MAX, Math.max(TECH_MIN, y)));
+  const KOREA_TECH_MAX = 1000000; // 대한민국만 100만 년 기술까지 가능
+  const techMax = (id) => (id === KOREA_ID ? KOREA_TECH_MAX : TECH_MAX);
+  const clampTech = (y, id) => Math.round(Math.min(techMax(id), Math.max(TECH_MIN, y)));
   // 나라마다 기술 연도를 직접 정할 수도 있어요 (비우면 승률에 맞춰 자동)
   const TECHS_KEY = "hjworldwar.techs";
   const customTechs = (() => {
@@ -2427,7 +2429,7 @@
   })();
   function setTech(id, value) {
     if (value === "" || value == null) delete customTechs[id];
-    else customTechs[id] = clampTech(Number(value));
+    else customTechs[id] = clampTech(Number(value), id);
     try {
       localStorage.setItem(TECHS_KEY, JSON.stringify(customTechs));
     } catch {
@@ -2490,7 +2492,7 @@
       const name = OFFICIAL_NAMES[d.n.id] || d.n.name;
       const el = d3.select(this).attr("x", d.t.anchor[0]).attr("y", d.t.anchor[1]).attr("font-size", fs).attr("stroke-width", fs * 0.22);
       el.select(".nm").text(d.n.id === KOREA_ID && customNames[KOREA_ID] ? d.n.name : name);
-      el.select(".tech").attr("x", d.t.anchor[0]).attr("dy", fs * 1.15).attr("font-size", fs * 0.8).text(`🔬 ${d.n.tech || TECH_MIN}년`);
+      el.select(".tech").attr("x", d.t.anchor[0]).attr("dy", fs * 1.15).attr("font-size", fs * 0.8).text(`🔬 ${(d.n.tech || TECH_MIN).toLocaleString()}년`);
     });
   }
 
@@ -3313,7 +3315,7 @@
               `<label class="rate"${realPower ? ` title="${militaryRankText(t.id)}"` : ""}><input type="number" min="0" max="100" step="5" inputmode="numeric" ` +
               `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률"${realPower ? " disabled" : ""}>%</label>` +
               (realWar
-                ? `<label class="tech-in" title="기술 연도 (2000~3000년, 비우면 자동)">🔬<input type="number" min="2000" max="3000" step="50" inputmode="numeric" ` +
+                ? `<label class="tech-in" title="기술 연도 (2000~${techMax(t.id).toLocaleString()}년, 비우면 자동)">🔬<input type="number" min="2000" max="${techMax(t.id)}" step="50" inputmode="numeric" ` +
                   `data-tech="${t.id}" value="${customTechs[t.id] || ""}" placeholder="자동" aria-label="${t.name} 기술 연도">년</label>`
                 : "") +
               (state.noAllyAttack.has(t.id)

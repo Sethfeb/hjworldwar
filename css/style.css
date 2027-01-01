@@ -640,4 +640,4 @@ body.champ-map-mode .land.pickable { cursor: pointer; }
 @keyframes rwHit { 0% { filter: brightness(1.35); } 100% { filter: none; } }
 .real-label.occ-label { fill: #ffe9c7; font-weight: 700; opacity: .92; }
 .tech-in { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; }
-.tech-in input { width: 58px; }
+.tech-in input { width: 74px; }
