@@ -1524,12 +1524,14 @@
   function drawFinalShape(prefix, n) {
     const ok = drawShapeInto(d3.select(`#${prefix}-shape`), n);
     $(`${prefix}-flag`).classList.toggle("small", ok); // 작은 국기는 이름 옆 표시로만
+    $(`${prefix}-flag2`).classList.toggle("small", ok);
   }
 
   // 나라의 지금 땅 모양(국기 무늬 그대로)을 작은 svg에 그려요. 그릴 땅이 없으면 false
   function drawShapeInto(svgEl, n) {
     svgEl.selectAll("*").remove();
-    const parts = gRoot.selectAll("path.empire").filter((d) => d.owner === n.id).nodes();
+    const ids = n.ids || [n.id];
+    const parts = gRoot.selectAll("path.empire").filter((d) => ids.includes(d.owner)).nodes();
     if (!parts.length) {
       svgEl.style("display", "none");
       return false;
@@ -1553,24 +1555,29 @@
 
   async function showFinalDuel(a, b) {
     clearFx();
-    setFocus([a.id, b.id]);
-    lookAt(a.id, anchorOf(b.id));
-    lookAt(b.id, anchorOf(a.id));
+    const all = [...(a.ids || [a.id]), b.id];
+    setFocus(all);
+    for (const x of a.ids || [a.id]) lookAt(x, anchorOf(b.id));
+    lookAt(b.id, anchorOf((a.ids || [a.id])[0]));
     const names = `${a.name} vs ${b.name}`;
-    $("final-a-flag").src = FLAG(a.a2);
-    $("final-a-name").textContent = a.name;
-    $("final-b-flag").src = FLAG(b.a2);
-    $("final-b-name").textContent = b.name;
-    drawFinalShape("final-a", a);
-    drawFinalShape("final-b", b);
+    for (const [k, n] of [["a", a], ["b", b]]) {
+      $(`final-${k}-flag`).src = FLAG(n.a2);
+      $(`final-${k}-flag2`).hidden = !n.a2b;
+      if (n.a2b) $(`final-${k}-flag2`).src = FLAG(n.a2b);
+      $(`final-${k}-name`).textContent = n.name;
+      $(`final-${k}-en`).hidden = !n.en;
+      $(`final-${k}-en`).textContent = n.en ? `[${n.en}]` : "";
+      drawFinalShape(`final-${k}`, n);
+    }
     $("final-duel").hidden = false;
     document.body.classList.add("final-mode");
     updateHud();
-    addLog(`🏆 결승전 FINAL DUEL: ${flagTag(a)} vs ${flagTag(b)}`);
+    const tag = (n) => (n.ids ? `<b>${n.name}</b>(${n.ids.map((id) => flagTag(state.nations.get(id))).join(" + ")})` : flagTag(n));
+    addLog(`🏆 결승전 FINAL DUEL: ${tag(a)} vs ${tag(b)}`);
     showStage("🏆 FINAL DUEL", `결승전: ${names}`, false);
     SOUND.sfx.final();
     // 빠르게 해도 잘 보이게 조금만 짧아져요
-    await Promise.all([zoomToNations([a.id, b.id], 1000), new Promise((r) => setTimeout(r, 3200 / Math.sqrt(state.speed)))]);
+    await Promise.all([zoomToNations(all, 1000), new Promise((r) => setTimeout(r, 3200 / Math.sqrt(state.speed)))]);
     $("final-duel").hidden = true;
   }
 
@@ -1661,6 +1668,14 @@
     if (alive.length === 2 && !state.finalShown && !friendly(alive[0].id, alive[1].id)) {
       state.finalShown = true;
       await step(showFinalDuel(alive[0], alive[1]));
+    }
+    // 남북한이 둘 다 살아서 한 나라와 남으면, 대조선공화국으로 결승전!
+    const kS = state.nations.get(KOREA_ID), kN = state.nations.get(NORTH_KOREA_ID);
+    const foe = alive.filter((n) => n !== kS && n !== kN);
+    if (alive.length === 3 && kS?.alive && kN?.alive && foe.length === 1 && !state.finalShown && !friendly(foe[0].id, KOREA_ID)) {
+      state.finalShown = true;
+      const kr = { id: KOREA_ID, ids: [KOREA_ID, NORTH_KOREA_ID], name: MERGED_KOREA_NAME, a2: kS.a2, a2b: kN.a2, en: "NORTH, SOUTH KOREA" };
+      await step(showFinalDuel(kr, foe[0]));
     }
 
     // 1) 이번 차례 나라 뽑기
