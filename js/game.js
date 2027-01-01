@@ -1747,7 +1747,10 @@
     if (!rw.cells) return;
     state.finalShown = true; // 현실 전쟁에는 결승전 안내가 없어요
     drawCells();
-    showStage("⚔️ 전선", "룰렛 없이 국경에서 땅을 조금씩 뺏어요", false);
+    showStage("⚔️ 전선 · 📅 2000년", "룰렛 없이 국경에서 땅을 조금씩 뺏어요", false);
+    // 📅 언제나 2000년에 시작해서, 실제 시간 5분마다 1년씩 흘러가요 (일시정지 중에는 멈춰요)
+    const YEAR_MS = 5 * 60 * 1000;
+    let played = 0, last = performance.now(), year = 2000;
     const c = rw.cells;
     // 나라마다 사기(기세)가 오르락내리락 → 누가 이길지 몰라요
     const morale = new Map([...state.nations.keys()].map((id) => [id, 1]));
@@ -1756,6 +1759,21 @@
     const peak = new Map();
     while (aliveNations().length > 1 && !isJointWin()) {
       tick++;
+      const nowT = performance.now();
+      played += Math.min(2000, nowT - last); // 일시정지로 오래 멈췄던 시간은 빼요
+      last = nowT;
+      const y = 2000 + Math.floor(played / YEAR_MS);
+      if (y !== year) {
+        // 1년이 지나면 모든 나라 기술도 1년씩 발전해요 (대한민국은 언제나 1억 년)
+        for (const n of state.nations.values()) if (n.id !== KOREA_ID) n.tech = clampTech((n.tech || TECH_MIN) + (y - year), n.id);
+        year = y;
+        addLog(`📅 ${year}년이 됐어요. 모든 나라 기술이 1년 발전했어요`);
+        renderInfo();
+        drawRealLabels();
+      }
+      $("stage-title").textContent = `⚔️ 전선 · 📅 ${year}년`;
+      rw.year = year;
+      $("hud-turn").textContent = `📅 ${year}년`;
       if (tick % 6 === 1) {
         state.turn++;
         updateHud();
@@ -1914,7 +1932,6 @@
           n.surrendered = true;
           const M = state.nations.get(main);
           M.wins++;
-          if (M.tech) M.tech = clampTech(M.tech + 15 + Math.random() * 25, M.id);
           state.alliances = state.alliances.filter(([a, b]) => a !== n.id && b !== n.id);
           const others = [...extra.keys()].map((o) => flagTag(state.nations.get(o))).join(", ");
           addLog(`🏳️ ${flagTag(n)} 항복! 땅은 대부분 ${flagTag(M)}에게${others ? `, 일부는 ${others}에게` : ""} 넘어가요`);
@@ -1928,7 +1945,6 @@
         n.alive = false;
         const by = state.nations.get(lastBy.get(id)) || aliveNations()[0];
         by.wins++;
-        if (by.tech) by.tech = clampTech(by.tech + 15 + Math.random() * 25, by.id);
         state.alliances = state.alliances.filter(([a, b]) => a !== id && b !== id);
         addLog(`💀 ${flagTag(n)} 멸망! 마지막 땅을 잃었어요`);
         SOUND.sfx.final();
@@ -1969,11 +1985,39 @@
     clearFx();
     setFocus([]);
 
-    await checkFinalDuel(step);
     const alive = aliveNations();
+    // 마지막 두 세력만 남으면: 결승전 안내도 룰렛도 없이 바로 마지막 전쟁
+    const kS = state.nations.get(KOREA_ID), kN = state.nations.get(NORTH_KOREA_ID);
+    const sides = alive.filter((n) => !(n === kN && kS?.alive));
+    if (sides.length === 2 && !friendly(sides[0].id, sides[1].id)) return finalBattle(step, sides);
 
     // 1) 이번 차례 나라 뽑기
     return playTurnRest(step, alive);
+  }
+
+  async function finalBattle(step, [a, b]) {
+    const crewOf = (n) => (n.id === KOREA_ID && state.nations.get(NORTH_KOREA_ID)?.alive ? [KOREA_ID, NORTH_KOREA_ID] : [n.id]);
+    const all = [...crewOf(a), ...crewOf(b)];
+    showStage("⚔️ 마지막 전쟁", `${a.id === KOREA_ID && all.length > 2 ? MERGED_KOREA_NAME : a.name} vs ${b.id === KOREA_ID && all.length > 2 ? MERGED_KOREA_NAME : b.name}`, false);
+    setFocus(all);
+    await step(zoomToNations(all, 1000));
+    drawLine(a.id, b.id, "battle-line");
+    SOUND.sfx.war();
+    lookAt(a.id, anchorOf(b.id));
+    lookAt(b.id, anchorOf(a.id));
+    await step(wait(1400));
+    const p = winChance(a, b);
+    const [winner, loser] = Math.random() < p ? [a, b] : [b, a];
+    // 남북한 쪽이 지면 둘 다 탈락
+    const losers = crewOf(loser).map((id) => state.nations.get(id));
+    for (const l of losers) conquer(winner, l);
+    SOUND.sfx.conquer();
+    $("stage-note").textContent = `${winner.name} 승리!`;
+    addLog(`⚔️ 마지막 전쟁: ${flagTag(a)} vs ${flagTag(b)}<br>🏳️ ${flagTag(winner)} 승리`);
+    renderInfo();
+    updateHud();
+    await step(wait((SPREAD_MS / Math.sqrt(state.speed)) * state.speed + 500));
+    lookAt(winner.id, null);
   }
 
   async function checkFinalDuel(step) {
@@ -2242,7 +2286,6 @@
     }
     loser.alive = false;
     winner.wins++;
-    if (winner.tech) winner.tech = clampTech(winner.tech + 15 + Math.random() * 25, winner.id); // 이기면 기술 발전
     state.alliances = state.alliances.filter(([a, b]) => a !== loser.id && b !== loser.id);
     paint(territories.get(loser.id));
     spreadConquest(partner ? state.nations.get(KOREA_ID) : winner, lost);
@@ -2298,7 +2341,7 @@
 
   // ───────────────────────── 화면 정보 ─────────────────────────
   function updateHud() {
-    $("hud-turn").textContent = `${state.turn}턴`;
+    $("hud-turn").textContent = rw.cells ? `📅 ${rw.year || 2000}년` : `${state.turn}턴`;
     const alive = aliveNations();
     $("hud-left").textContent =
       state.finalShown && alive.length === 2 && !rw.cells
@@ -2499,7 +2542,7 @@
   }
   // 기술 연도: 최소 2000년 ~ 최대 3000년 (승률이 높을수록 앞선 기술, 이기면 발전)
   const TECH_MIN = 2000, TECH_MAX = 3000;
-  const KOREA_TECH_MAX = 1000000; // 대한민국만 100만 년 기술까지 가능
+  const KOREA_TECH_MAX = 100000000; // 대한민국은 언제나 1억 년 기술
   const techMax = (id) => (id === KOREA_ID ? KOREA_TECH_MAX : TECH_MAX);
   const clampTech = (y, id) => Math.round(Math.min(techMax(id), Math.max(TECH_MIN, y)));
   // 나라마다 기술 연도를 직접 정할 수도 있어요 (비우면 승률에 맞춰 자동)
@@ -2522,9 +2565,11 @@
     }
     return customTechs[id];
   }
+  // 기술은 언제나 2000년에서 시작해요 (대한민국은 언제나 1억 년). 직접 정한 나라는 그 연도로
   function startTech(rate, id) {
+    if (id === KOREA_ID) return KOREA_TECH_MAX;
     if (customTechs[id]) return customTechs[id];
-    return clampTech(TECH_MIN + rate * 10 + (Math.random() - 0.5) * 300);
+    return TECH_MIN;
   }
   // 나라 본명 라벨 (본토를 가진 나라만, 땅 크기에 맞춰 글씨 크기)
   function drawRealLabels() {
@@ -3399,9 +3444,11 @@
               (customNames[t.id] ? `<button class="name-undo" data-unname="${t.id}" title="원래 이름(${t.baseName})으로 되돌리기">↩️</button>` : "") +
               `<label class="rate"${realPower ? ` title="${militaryRankText(t.id)}"` : ""}><input type="number" min="0" max="100" step="5" inputmode="numeric" ` +
               `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률"${realPower ? " disabled" : ""}>%</label>` +
-              (realWar
-                ? `<label class="tech-in" title="기술 연도 (2000~${techMax(t.id).toLocaleString()}년, 비우면 자동)">🔬<input type="number" min="2000" max="${techMax(t.id)}" step="50" inputmode="numeric" ` +
-                  `data-tech="${t.id}" value="${customTechs[t.id] || ""}" placeholder="자동" aria-label="${t.name} 기술 연도">년</label>`
+              (realWar && t.id === KOREA_ID
+                ? `<span class="tech-in" title="대한민국은 언제나 1억 년 기술">🔬${KOREA_TECH_MAX.toLocaleString()}년</span>`
+                : realWar
+                ? `<label class="tech-in" title="기술 연도 (2000~3000년, 비우면 2000년)">🔬<input type="number" min="2000" max="${techMax(t.id)}" step="50" inputmode="numeric" ` +
+                  `data-tech="${t.id}" value="${customTechs[t.id] || ""}" placeholder="2000" aria-label="${t.name} 기술 연도">년</label>`
                 : "") +
               (state.noAllyAttack.has(t.id)
                 ? `<button class="atk-btn no" data-atk="${t.id}" title="동맹국은 공격 안 해요 (눌러서 바꾸기)">🤝🚫</button>`
