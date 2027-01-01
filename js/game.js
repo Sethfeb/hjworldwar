@@ -1986,10 +1986,14 @@
     setFocus([]);
 
     const alive = aliveNations();
-    // 마지막 두 세력만 남으면: 결승전 안내도 룰렛도 없이 바로 마지막 전쟁
-    const kS = state.nations.get(KOREA_ID), kN = state.nations.get(NORTH_KOREA_ID);
-    const sides = alive.filter((n) => !(n === kN && kS?.alive));
-    if (sides.length === 2 && !friendly(sides[0].id, sides[1].id)) return finalBattle(step, sides);
+    // 현실 전쟁: 결승전 안내도 룰렛도 없이 바로 전쟁 (보통 모드는 결승전 안내 + 룰렛 그대로)
+    if (realWar) {
+      const kS = state.nations.get(KOREA_ID), kN = state.nations.get(NORTH_KOREA_ID);
+      const sides = alive.filter((n) => !(n === kN && kS?.alive));
+      const a = sides[0], b = sides.find((n) => n !== a && !friendly(a.id, n.id));
+      if (a && b) return finalBattle(step, [a, b]);
+    }
+    await checkFinalDuel(step);
 
     // 1) 이번 차례 나라 뽑기
     return playTurnRest(step, alive);
@@ -1998,7 +2002,7 @@
   async function finalBattle(step, [a, b]) {
     const crewOf = (n) => (n.id === KOREA_ID && state.nations.get(NORTH_KOREA_ID)?.alive ? [KOREA_ID, NORTH_KOREA_ID] : [n.id]);
     const all = [...crewOf(a), ...crewOf(b)];
-    showStage("⚔️ 마지막 전쟁", `${a.id === KOREA_ID && all.length > 2 ? MERGED_KOREA_NAME : a.name} vs ${b.id === KOREA_ID && all.length > 2 ? MERGED_KOREA_NAME : b.name}`, false);
+    showStage("⚔️ 전쟁", `${a.id === KOREA_ID && all.length > 2 ? MERGED_KOREA_NAME : a.name} vs ${b.id === KOREA_ID && all.length > 2 ? MERGED_KOREA_NAME : b.name}`, false);
     setFocus(all);
     await step(zoomToNations(all, 1000));
     drawLine(a.id, b.id, "battle-line");
@@ -2013,7 +2017,7 @@
     for (const l of losers) conquer(winner, l);
     SOUND.sfx.conquer();
     $("stage-note").textContent = `${winner.name} 승리!`;
-    addLog(`⚔️ 마지막 전쟁: ${flagTag(a)} vs ${flagTag(b)}<br>🏳️ ${flagTag(winner)} 승리`);
+    addLog(`⚔️ 전쟁: ${flagTag(a)} vs ${flagTag(b)}<br>🏳️ ${flagTag(winner)} 승리`);
     renderInfo();
     updateHud();
     await step(wait((SPREAD_MS / Math.sqrt(state.speed)) * state.speed + 500));
