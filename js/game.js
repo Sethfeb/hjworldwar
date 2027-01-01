@@ -1827,23 +1827,36 @@
         addLog(`🚢 ${flagTag(state.nations.get(c.owner[best[0]]))} ↔ ${flagTag(state.nations.get(c.owner[best[1]]))} 바다 건너 전선이 열렸어요`);
         continue;
       }
-      // 이번 틱에 싸우는 곳 몇 군데 (전선이 길수록 많이)
-      const fights = Math.max(1, Math.min(30, Math.round(front.length / 14)));
+      // ⚔️ 동시 대결: 맞닿은 나라 쌍마다 따로 전선이 있어서, 모든 전선에서 한꺼번에 싸워요
+      // (예: 중국은 남쪽에서, 러시아는 북쪽에서 동시에 공격)
+      const wars = new Map();
+      for (const e of front) {
+        const k = [c.owner[e[0]], c.owner[e[1]]].sort().join("|");
+        if (!wars.has(k)) wars.set(k, []);
+        wars.get(k).push(e);
+      }
       const changed = new Set();
       // 적에게 많이 둘러싸인 칸일수록 먼저 넘어가요 → 전선이 울퉁불퉁하지 않고 고르게 밀려요
       const around = (cell, who) => c.nb[cell].reduce((a, q) => a + (c.owner[q] === who ? 1 : 0), 0);
-      const pickFront = () => {
+      const pickFront = (list) => {
         let best = null, bw = -1;
         for (let k = 0; k < 12; k++) {
-          const e = front[Math.floor(Math.random() * front.length)];
+          const e = list[Math.floor(Math.random() * list.length)];
           const ta = state.nations.get(c.owner[e[0]])?.tech || TECH_MIN, tb = state.nations.get(c.owner[e[1]])?.tech || TECH_MIN;
           const w = (Math.max(around(e[1], c.owner[e[0]]), around(e[0], c.owner[e[1]])) ** 2 + Math.random()) * (1 + Math.abs(ta - tb) / 250);
           if (w > bw) { bw = w; best = e; }
         }
         return best;
       };
-      for (let k = 0; k < fights; k++) {
-        const [i, j] = pickFront();
+      const gains = new Map(); // 이번에 누가 누구 땅을 몇 칸 가져갔는지
+      const jobs = [];
+      for (const [k, list] of wars) {
+        const n = Math.max(1, Math.min(4, Math.round(list.length / 10)));
+        for (let q = 0; q < n; q++) jobs.push(list);
+      }
+      d3.shuffle(jobs);
+      for (const list of jobs) {
+        const [i, j] = pickFront(list);
         const A = state.nations.get(c.owner[i]), B = state.nations.get(c.owner[j]);
         if (!A || !B || c.owner[i] === c.owner[j]) continue;
         // 승률·기술 차이는 반만 반영하고, 사기(기세)가 크게 흔들어요 → 약한 나라도 이길 수 있어요
@@ -1863,7 +1876,21 @@
         morale.set(w.id, Math.min(1.6, morale.get(w.id) + 0.01));
         changed.add(l.id);
         lastBy.set(l.id, taker);
+        const gk = `${taker}>${l.id}`;
+        gains.set(gk, (gains.get(gk) || 0) + 1);
       }
+      // 지금 벌어지는 전쟁들을 위에 보여줘요 (전선이 긴 순서로 5개)
+      if (tick % 2 === 0) {
+        const top = [...wars].sort((a, b) => b[1].length - a[1].length).slice(0, 5).map(([k]) => {
+          const [x, y] = k.split("|");
+          const gx = (rw.g2?.get(`${x}>${y}`) || 0) + (gains.get(`${x}>${y}`) || 0);
+          const gy = (rw.g2?.get(`${y}>${x}`) || 0) + (gains.get(`${y}>${x}`) || 0);
+          const [a, b] = gx >= gy ? [x, y] : [y, x];
+          return `${state.nations.get(a)?.name} ➜ ${state.nations.get(b)?.name}`;
+        });
+        $("stage-note").textContent = `동시 전쟁 ${wars.size}곳: ${top.join(" · ")}${wars.size > 5 ? " …" : ""}`;
+        rw.g2 = null;
+      } else rw.g2 = gains;
       // 북한은 스스로 땅을 대한민국에 조금씩 넘겨줘요
       const nk = state.nations.get(NORTH_KOREA_ID), kr = state.nations.get(KOREA_ID);
       if (nk?.alive && kr?.alive) {
