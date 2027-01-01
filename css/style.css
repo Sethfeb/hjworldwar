@@ -637,4 +637,7 @@ body.champ-map-mode .land.pickable { cursor: pointer; }
 .map-area:not(.realwar) .real-labels { display: none; }
 .map-area.realwar path.land.idle { fill: #5d6b55; stroke: #3c4838; }
 .rw-cells path.rw-hit { animation: rwHit .6s ease-out; }
-@keyframes rwHit { 0% { filter: brightness(2.2); } 100% { filter: none; } }
+@keyframes rwHit { 0% { filter: brightness(1.35); } 100% { filter: none; } }
+.real-label.occ-label { fill: #ffe9c7; font-weight: 700; opacity: .92; }
+.tech-in { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; }
+.tech-in input { width: 58px; }

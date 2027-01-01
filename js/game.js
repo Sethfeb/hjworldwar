@@ -1654,27 +1654,44 @@
   function buildCells() {
     const cv = document.createElement("canvas").getContext("2d");
     const pts = [], cellTid = [], owner = [];
+    // 고른 간격의 벌집 모양 점 → 칸 크기가 비슷해서 전선이 자연스럽게 움직여요
+    const lands = [];
+    let area = 0;
     for (const [tid, o] of state.owner) {
       const t = territories.get(tid);
-      if (!t || !t.el) continue;
-      const d = t.el.attr("d");
-      if (!d) continue;
-      const p2 = new Path2D(d);
+      if (!t || !t.el || !t.el.attr("d")) continue;
       const [[x0, y0], [x1, y1]] = t.bounds;
-      const n = Math.max(4, Math.min(90, Math.round(((t.size || 10) ** 2) / 60)));
+      area += (x1 - x0) * (y1 - y0) * 0.5;
+      lands.push({ tid, o: state.split.get(tid) ? state.split.get(tid).N : o, t, p2: new Path2D(t.el.attr("d")) });
+    }
+    const S = Math.max(1.2, Math.sqrt(area / 1400));
+    rw.S = S;
+    for (const L of lands) {
+      const [[x0, y0], [x1, y1]] = L.t.bounds;
       let got = 0;
-      for (let k = 0; k < n * 40 && got < n; k++) {
+      for (let r = 0, y = Math.floor(y0 / (S * 0.866)) * S * 0.866; y <= y1; y += S * 0.866, r++) {
+        const off = (Math.round(y / (S * 0.866)) % 2) * S * 0.5;
+        for (let x = Math.floor(x0 / S) * S + off; x <= x1; x += S) {
+          if (!cv.isPointInPath(L.p2, x, y)) continue;
+          pts.push([x + (Math.random() - 0.5) * S * 0.2, y + (Math.random() - 0.5) * S * 0.2]);
+          cellTid.push(L.tid);
+          owner.push(L.o);
+          got++;
+        }
+      }
+      // 아주 작은 나라도 칸이 몇 개는 있게
+      for (let k = 0; k < 400 && got < 3; k++) {
         const x = x0 + Math.random() * (x1 - x0), y = y0 + Math.random() * (y1 - y0);
-        if (!cv.isPointInPath(p2, x, y)) continue;
+        if (!cv.isPointInPath(L.p2, x, y)) continue;
         pts.push([x, y]);
-        cellTid.push(tid);
-        owner.push(state.split.get(tid) ? state.split.get(tid).N : o);
+        cellTid.push(L.tid);
+        owner.push(L.o);
         got++;
       }
-      if (!got && t.anchor) {
-        pts.push([...t.anchor]);
-        cellTid.push(tid);
-        owner.push(o);
+      if (!got && L.t.anchor) {
+        pts.push([...L.t.anchor]);
+        cellTid.push(L.tid);
+        owner.push(L.o);
       }
     }
     if (pts.length < 2) return null;
@@ -1689,10 +1706,10 @@
     for (let i = 0; i < pts.length; i++) {
       for (const j of del.neighbors(i)) {
         const dd = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
-        if (cellTid[i] === cellTid[j] || dd < 28) nb[i].push(j);
+        if (dd < rw.S * 1.7) nb[i].push(j);
       }
     }
-    return { pts, tid: cellTid, owner, nb, vor };
+    return { pts, tid: cellTid, owner, orig: [...owner], nb, vor };
   }
 
   function drawCells() {
@@ -1712,7 +1729,7 @@
   }
   function paintCell(i) {
     const col = customColors[rw.cells.owner[i]] || realColor(rw.cells.owner[i]);
-    rw.cells.els[i].attr("fill", col).attr("stroke", col).attr("stroke-width", 0.6);
+    rw.cells.els[i].attr("fill", col).attr("stroke", col).attr("stroke-width", rw.S * 0.12);
   }
   function clearCells() {
     if (rw.g) rw.g.remove();
@@ -1771,11 +1788,22 @@
         addLog(`🚢 ${flagTag(state.nations.get(c.owner[best[0]]))} ↔ ${flagTag(state.nations.get(c.owner[best[1]]))} 바다 건너 전선이 열렸어요`);
         continue;
       }
-      // 이번 틱에 싸우는 곳 몇 군데
-      const fights = Math.max(1, Math.min(6, Math.round(front.length / 30)));
+      // 이번 틱에 싸우는 곳 몇 군데 (전선이 길수록 많이)
+      const fights = Math.max(1, Math.min(30, Math.round(front.length / 14)));
       const changed = new Set();
+      // 적에게 많이 둘러싸인 칸일수록 먼저 넘어가요 → 전선이 울퉁불퉁하지 않고 고르게 밀려요
+      const around = (cell, who) => c.nb[cell].reduce((a, q) => a + (c.owner[q] === who ? 1 : 0), 0);
+      const pickFront = () => {
+        let best = null, bw = -1;
+        for (let k = 0; k < 12; k++) {
+          const e = front[Math.floor(Math.random() * front.length)];
+          const w = Math.max(around(e[1], c.owner[e[0]]), around(e[0], c.owner[e[1]])) ** 2 + Math.random();
+          if (w > bw) { bw = w; best = e; }
+        }
+        return best;
+      };
       for (let k = 0; k < fights; k++) {
-        const [i, j] = front[Math.floor(Math.random() * front.length)];
+        const [i, j] = pickFront();
         const A = state.nations.get(c.owner[i]), B = state.nations.get(c.owner[j]);
         if (!A || !B || c.owner[i] === c.owner[j]) continue;
         // 승률·기술 차이는 반만 반영하고, 사기(기세)가 크게 흔들어요 → 약한 나라도 이길 수 있어요
@@ -1793,6 +1821,17 @@
         morale.set(w.id, Math.min(1.6, morale.get(w.id) + 0.01));
         changed.add(l.id);
         lastBy.set(l.id, taker);
+      }
+      // 포위된 칸(이웃이 전부 한 적)은 저절로 넘어가요
+      for (let q = 0; q < c.pts.length; q++) {
+        const ns = c.nb[q];
+        if (ns.length < 3) continue;
+        const o0 = c.owner[ns[0]];
+        if (o0 === c.owner[q] || friendly(o0, c.owner[q]) || !ns.every((x) => c.owner[x] === o0)) continue;
+        changed.add(c.owner[q]);
+        lastBy.set(c.owner[q], o0);
+        c.owner[q] = o0;
+        paintCell(q);
       }
       // 칸이 하나도 없는 나라는 멸망
       for (const id of changed) {
@@ -2367,12 +2406,34 @@
     $("btn-real").classList.toggle("on", on);
     $("btn-real").textContent = on ? "🎖️ 현실 전쟁 켜짐" : "🎖️ 현실 전쟁";
     paintAll();
-    renderInfo();
+    if (state.phase === "setup") refreshSetup();
+    else renderInfo();
   }
   // 기술 연도: 최소 2000년 ~ 최대 3000년 (승률이 높을수록 앞선 기술, 이기면 발전)
   const TECH_MIN = 2000, TECH_MAX = 3000;
   const clampTech = (y) => Math.round(Math.min(TECH_MAX, Math.max(TECH_MIN, y)));
-  function startTech(rate) {
+  // 나라마다 기술 연도를 직접 정할 수도 있어요 (비우면 승률에 맞춰 자동)
+  const TECHS_KEY = "hjworldwar.techs";
+  const customTechs = (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(TECHS_KEY) || "{}");
+      return v && typeof v === "object" ? v : {};
+    } catch {
+      return {};
+    }
+  })();
+  function setTech(id, value) {
+    if (value === "" || value == null) delete customTechs[id];
+    else customTechs[id] = clampTech(Number(value));
+    try {
+      localStorage.setItem(TECHS_KEY, JSON.stringify(customTechs));
+    } catch {
+      /* 무시 */
+    }
+    return customTechs[id];
+  }
+  function startTech(rate, id) {
+    if (customTechs[id]) return customTechs[id];
     return clampTech(TECH_MIN + rate * 10 + (Math.random() - 0.5) * 300);
   }
   // 나라 본명 라벨 (본토를 가진 나라만, 땅 크기에 맞춰 글씨 크기)
@@ -2391,12 +2452,37 @@
         if (best) list.push({ n, t: best });
       }
     }
-    const sel = gLabels.selectAll("text.real-label").data(list, (d) => d.n.id);
+    // 차지한 땅에도 누가 차지했는지 이름을 써요
+    const occ = [];
+    if (realWar && rw.cells) {
+      const c = rw.cells, groups = new Map();
+      c.tid.forEach((tid, i) => {
+        const o = c.owner[i];
+        if (o === c.orig[i]) return;
+        const k = `${tid}|${o}`;
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(i);
+      });
+      for (const [k, idx] of groups) {
+        if (idx.length < 6) continue;
+        const n = state.nations.get(k.split("|")[1]);
+        if (!n || !n.alive) continue;
+        const mx = idx.reduce((a, i) => a + c.pts[i][0], 0) / idx.length, my = idx.reduce((a, i) => a + c.pts[i][1], 0) / idx.length;
+        const at = idx.reduce((b, i) => (Math.hypot(c.pts[i][0] - mx, c.pts[i][1] - my) < Math.hypot(c.pts[b][0] - mx, c.pts[b][1] - my) ? i : b), idx[0]);
+        occ.push({ key: k, n, x: c.pts[at][0], y: c.pts[at][1], fs: Math.min(5, Math.max(1.6, Math.sqrt(idx.length) * rw.S * 0.18)) });
+      }
+    }
+    const os = gLabels.selectAll("text.occ-label").data(occ, (d) => d.key);
+    os.exit().remove();
+    os.enter().append("text").attr("class", "real-label occ-label").merge(os)
+      .attr("x", (d) => d.x).attr("y", (d) => d.y).attr("font-size", (d) => d.fs).attr("stroke-width", (d) => d.fs * 0.22)
+      .text((d) => `🚩${d.n.name}`);
+    const sel = gLabels.selectAll("text.real-label:not(.occ-label)").data(list, (d) => d.n.id);
     sel.exit().remove();
     const ent = sel.enter().append("text").attr("class", "real-label");
     ent.append("tspan").attr("class", "nm");
     ent.append("tspan").attr("class", "tech");
-    gLabels.selectAll("text.real-label").each(function (d) {
+    gLabels.selectAll("text.real-label:not(.occ-label)").each(function (d) {
       const fs = Math.min(14, Math.max(2.2, d.t.size * 0.09));
       const name = OFFICIAL_NAMES[d.n.id] || d.n.name;
       const el = d3.select(this).attr("x", d.t.anchor[0]).attr("y", d.t.anchor[1]).attr("font-size", fs).attr("stroke-width", fs * 0.22);
@@ -3223,6 +3309,10 @@
               (customNames[t.id] ? `<button class="name-undo" data-unname="${t.id}" title="원래 이름(${t.baseName})으로 되돌리기">↩️</button>` : "") +
               `<label class="rate"${realPower ? ` title="${militaryRankText(t.id)}"` : ""}><input type="number" min="0" max="100" step="5" inputmode="numeric" ` +
               `data-id="${t.id}" value="${rateOf(t.id)}" aria-label="${t.name} 승률"${realPower ? " disabled" : ""}>%</label>` +
+              (realWar
+                ? `<label class="tech-in" title="기술 연도 (2000~3000년, 비우면 자동)">🔬<input type="number" min="2000" max="3000" step="50" inputmode="numeric" ` +
+                  `data-tech="${t.id}" value="${customTechs[t.id] || ""}" placeholder="자동" aria-label="${t.name} 기술 연도">년</label>`
+                : "") +
               (state.noAllyAttack.has(t.id)
                 ? `<button class="atk-btn no" data-atk="${t.id}" title="동맹국은 공격 안 해요 (눌러서 바꾸기)">🤝🚫</button>`
                 : `<button class="atk-btn" data-atk="${t.id}" title="동맹국도 공격할 수 있어요 (눌러서 바꾸기)">🤝⚔️</button>`) +
@@ -3405,7 +3495,7 @@
     for (const id of state.selected) {
       const t = territories.get(id);
       state.nations.set(id, {
-        id, a2: t.a2, name: t.name, wins: 0, alive: true, rate: rateOf(id), boost: 0, tech: startTech(rateOf(id)),
+        id, a2: t.a2, name: t.name, wins: 0, alive: true, rate: rateOf(id), boost: 0, tech: startTech(rateOf(id), id),
         team: state.teamMode ? state.teams.get(id) || 0 : 0,
       });
       state.owner.set(id, id);
@@ -3643,6 +3733,12 @@
       if (c && state.phase === "setup") refreshSetup();
     });
     $("ranking").addEventListener("change", onRateInput);
+    $("ranking").addEventListener("change", (e) => {
+      const input = e.target.closest("input[data-tech]");
+      if (!input || state.phase !== "setup") return;
+      const v = setTech(input.dataset.tech, input.value);
+      input.value = v || "";
+    });
     $("btn-rates-reset").onclick = () => {
       for (const id of state.selected) state.rates.delete(id);
       saveRates();
