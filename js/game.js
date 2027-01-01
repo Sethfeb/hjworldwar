@@ -1593,7 +1593,7 @@
       for (const pair of FIXED_ALLIANCES) {
         if (!pair.includes(w.id)) continue;
         const partner = state.nations.get(pair[0] === w.id ? pair[1] : pair[0]);
-        if (!partner || partner.alive) continue;
+        if (!partner || partner.alive || partner.merged) continue; // 스스로 땅을 넘겨준 북한은 부활하지 않아요
         partner.alive = true;
         state.split.delete(partner.id);
         state.owner.set(partner.id, partner.id); // 원래 땅을 돌려받아요
@@ -1751,6 +1751,7 @@
 
   async function runRealWar(step) {
     rw.cells = buildCells();
+    rw.nkGiving = false;
     if (!rw.cells) return;
     state.finalShown = true; // 현실 전쟁에는 결승전 안내가 없어요
     drawCells();
@@ -1824,6 +1825,28 @@
         morale.set(w.id, Math.min(1.6, morale.get(w.id) + 0.01));
         changed.add(l.id);
         lastBy.set(l.id, taker);
+      }
+      // 북한은 스스로 땅을 대한민국에 조금씩 넘겨줘요
+      const nk = state.nations.get(NORTH_KOREA_ID), kr = state.nations.get(KOREA_ID);
+      if (nk?.alive && kr?.alive) {
+        if (!rw.nkGiving) {
+          rw.nkGiving = true;
+          addLog(`🤝 ${flagTag(nk)}이(가) 스스로 땅을 ${flagTag(kr)}에 넘겨주기 시작했어요`);
+        }
+        const mine = [];
+        for (let q = 0; q < c.pts.length; q++) if (c.owner[q] === NORTH_KOREA_ID) mine.push(q);
+        const near = mine.filter((q) => c.nb[q].some((x) => c.owner[x] === KOREA_ID));
+        for (const q of tick % 2 ? [] : (near.length ? near : mine).slice(0, 1)) {
+          c.owner[q] = KOREA_ID;
+          paintCell(q);
+        }
+        if (mine.length <= 1 && tick % 2 === 0) {
+          nk.alive = false;
+          nk.merged = true;
+          state.alliances = state.alliances.filter(([a, b]) => a !== NORTH_KOREA_ID && b !== NORTH_KOREA_ID);
+          addLog(`🇰🇷 ${flagTag(nk)}이(가) 땅을 모두 ${flagTag(kr)}에 넘겨주고 하나가 됐어요`);
+        }
+        changed.add(NORTH_KOREA_ID);
       }
       // 포위된 칸(이웃이 전부 한 적)은 저절로 넘어가요
       for (let q = 0; q < c.pts.length; q++) {
