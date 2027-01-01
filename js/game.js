@@ -760,6 +760,17 @@
     return { g, pupils, r };
   }
 
+  // 😠 싸울 때만 화난 눈썹 (평소에는 보통 눈)
+  function setAngry(ids, on) {
+    for (const id of ids) {
+      const t = territories.get(id);
+      if (t && t.eyes) t.eyes.g.classed("angry", on);
+    }
+  }
+  function calmAll() {
+    gEyes.selectAll(".eyes.angry").classed("angry", false);
+  }
+
   function lookAt(tid, point) {
     const t = territories.get(tid);
     if (!t || !t.eyes) return;
@@ -1564,6 +1575,7 @@
     clearFx();
     const all = [...(a.ids || [a.id]), b.id];
     setFocus(all);
+    setAngry(all, true);
     for (const x of a.ids || [a.id]) lookAt(x, anchorOf(b.id));
     lookAt(b.id, anchorOf((a.ids || [a.id])[0]));
     const names = `${a.name} vs ${b.name}`;
@@ -1586,6 +1598,7 @@
     // 빠르게 해도 잘 보이게 조금만 짧아져요
     await Promise.all([zoomToNations(all, 1000), new Promise((r) => setTimeout(r, 3200 / Math.sqrt(state.speed)))]);
     $("final-duel").hidden = true;
+    setAngry(all, false);
   }
 
   // 남북한 중 하나가 우승하면, 먼저 탈락한 다른 하나도 부활해서 같이 우승해요
@@ -2067,6 +2080,7 @@
     setFocus(all);
     await step(zoomToNations(all, 1000));
     drawLine(a.id, b.id, "battle-line");
+    setAngry(all, true);
     SOUND.sfx.war();
     lookAt(a.id, anchorOf(b.id));
     lookAt(b.id, anchorOf(a.id));
@@ -2174,6 +2188,7 @@
     const targetId = await step(spinArrow(actor.id, targets.map((n) => n.id)));
     const target = state.nations.get(targetId);
     drawLine(actor.id, target.id, "battle-line", arrowHit);
+    setAngry([actor.id, target.id], true);
     SOUND.sfx.war();
     lookAt(actor.id, anchorOf(target.id));
     lookAt(target.id, anchorOf(actor.id));
@@ -2218,6 +2233,7 @@
     updateHud();
     await step(wait((SPREAD_MS / Math.sqrt(state.speed)) * state.speed + 500)); // 땅이 다 퍼질 때까지 기다려요
     lookAt(winner.id, null);
+    setAngry([actor.id, target.id], false);
   }
 
   // 🕊️ 식민지 풀어주기: 룰렛으로 고른 땅이 독립해서 다시 게임에 참가해요
@@ -3709,6 +3725,7 @@
     $("final-duel").hidden = true;
     document.body.classList.remove("final-mode");
     clearCells();
+    calmAll();
     // 큰 나라부터 잘 보이는 색
     assignRealColors([...state.selected].sort((a, b) => (territories.get(b)?.size || 0) - (territories.get(a)?.size || 0)));
     state.nations.clear();

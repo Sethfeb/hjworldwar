@@ -657,3 +657,5 @@ body.champ-map-mode .land.pickable { cursor: pointer; }
   -webkit-text-stroke: 3px #111; paint-order: stroke fill; text-shadow: 0 5px 0 #111, 0 8px 18px rgba(0,0,0,.5); }
 .intro-count .win { display: block; color: #ff2a2a; }
 .intro-title, .intro-area { -webkit-text-stroke: 2px #111; paint-order: stroke fill; }
+.eyes .brow { display: none; }
+.eyes.angry .brow { display: inline; }
