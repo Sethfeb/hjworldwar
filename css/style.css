@@ -201,7 +201,7 @@ select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid 
 .land.idle.polar { fill: #ffffff; stroke: #cfe3f1; } /* 남극·북극(대륙)은 흰색 */
 /* 참가 중인 땅은 투명하게: 아래의 합친 땅(.empire)이 국기와 바깥 국경선을 그려요 */
 .land.playing { fill: transparent; stroke: none; pointer-events: all; }
-.empire { stroke: #33415c; stroke-width: 0.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none; }
+.empire { stroke: #1f2a44; stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none; }
 .empire.focus { stroke: #ff3b30; stroke-width: 2.2; }
 .setup-mode .land.pickable { cursor: pointer; }
 .setup-mode .land.pickable:hover { opacity: 0.8; }
