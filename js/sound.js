@@ -124,6 +124,17 @@ const SOUND = (() => {
         tone(sfxBus, { type: "square", f0: hz(m), at: 0.18 + i * 0.09, dur: 0.16, vol: 0.09 })
       );
     },
+    // 결승전: 북 연타 + 높은 팡파르
+    final() {
+      if (!ready()) return;
+      for (let i = 0; i < 8; i++) noise({ at: i * 0.07, dur: 0.08, vol: 0.12 + i * 0.02, freq: 1500 });
+      tone(sfxBus, { type: "sine", f0: 150, f1: 40, at: 0.56, dur: 0.5, vol: 0.55 });
+      noise({ at: 0.56, dur: 0.9, vol: 0.3, freq: 5000 });
+      [[67, 0.6, 0.15], [72, 0.78, 0.15], [76, 0.96, 0.15], [79, 1.14, 0.6]].forEach(([m, at, dur]) => {
+        tone(sfxBus, { type: "square", f0: hz(m), at, dur, vol: 0.11 });
+        tone(sfxBus, { type: "triangle", f0: hz(m - 12), at, dur, vol: 0.12 });
+      });
+    },
     // 세계 통일 팡파르
     victory() {
       if (!ready()) return;
@@ -151,6 +162,7 @@ const SOUND = (() => {
   let bgmWanted = false;
 
   function loadBgm() {
+
     if (bgmBuffer || bgmLoading || typeof BGM_DATA === "undefined") return bgmLoading;
     const bin = atob(BGM_DATA);
     const bytes = new Uint8Array(bin.length);
@@ -158,7 +170,7 @@ const SOUND = (() => {
     bgmLoading = new Promise((resolve, reject) => ctx.decodeAudioData(bytes.buffer, resolve, reject))
       .then((buf) => {
         bgmBuffer = buf;
-        if (bgmWanted) playBgm();
+        if (bgmWanted && !serious) playBgm();
       })
       .catch(() => {
         bgmLoading = null;
@@ -166,10 +178,101 @@ const SOUND = (() => {
     return bgmLoading;
   }
 
+  // ───────── 진지한 배경음 (현실적 전쟁 모드): 낮은 현악 드론 + 전쟁 북 + 금관 화음, 직접 만들어요 ─────────
+  let serious = false;
+  let seriousBuffer = null;
+  let seriousLoading = null;
+  function makeSerious() {
+    if (seriousBuffer || seriousLoading) return seriousLoading;
+    const sr = 44100, bpm = 76, beat = 60 / bpm, bars = 8, dur = bars * 4 * beat;
+    const oc = new OfflineAudioContext(2, Math.ceil(sr * dur), sr);
+    const out = oc.createGain();
+    out.gain.value = 0.9;
+    out.connect(oc.destination);
+    const f = (m) => 440 * 2 ** ((m - 69) / 12);
+    // 단조 진행: Dm - B♭ - Gm - A (두 마디씩)
+    const chords = [[38, 50, 53, 57], [34, 46, 50, 53], [31, 43, 46, 50], [33, 45, 49, 52]];
+    const pad = (m, t, len, vol, type = "sawtooth", cut = 900) => {
+      for (const det of [-6, 6]) {
+        const o = oc.createOscillator(), g = oc.createGain(), lp = oc.createBiquadFilter();
+        o.type = type;
+        o.frequency.value = f(m);
+        o.detune.value = det;
+        lp.type = "lowpass";
+        lp.frequency.value = cut;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(vol, t + 0.6);
+        g.gain.setValueAtTime(vol, t + len - 0.5);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+        o.connect(lp).connect(g).connect(out);
+        o.start(t);
+        o.stop(t + len + 0.05);
+      }
+    };
+    const noise = oc.createBuffer(1, sr, sr);
+    const nd = noise.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const drum = (t, vol, pitch = 70) => {
+      const o = oc.createOscillator(), g = oc.createGain();
+      o.frequency.setValueAtTime(pitch, t);
+      o.frequency.exponentialRampToValueAtTime(pitch * 0.45, t + 0.35);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      o.connect(g).connect(out);
+      o.start(t);
+      o.stop(t + 0.55);
+      const n = oc.createBufferSource(), ng = oc.createGain(), bp = oc.createBiquadFilter();
+      n.buffer = noise;
+      bp.type = "bandpass";
+      bp.frequency.value = 1800;
+      ng.gain.setValueAtTime(vol * 0.35, t);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      n.connect(bp).connect(ng).connect(out);
+      n.start(t);
+      n.stop(t + 0.15);
+    };
+    const bar = 4 * beat;
+    for (let b = 0; b < bars; b++) {
+      const t = b * bar;
+      const ch = chords[Math.floor(b / 2) % 4];
+      if (b % 2 === 0) {
+        pad(ch[0] - 12, t, bar * 2, 0.16, "sawtooth", 400); // 아주 낮은 현악
+        for (const m of ch.slice(1)) pad(m, t, bar * 2, 0.05, "sawtooth", 1100);
+      }
+      // 전쟁 북: 쿵 . 쿵쿵 | 쿵 . 쿵 .
+      drum(t, 0.7, 62);
+      drum(t + beat * 1.5, 0.35, 90);
+      drum(t + beat * 2, 0.55, 62);
+      drum(t + beat * 2.5, 0.3, 90);
+      drum(t + beat * 3, 0.5, 62);
+      if (b % 4 === 3) for (let k = 0; k < 4; k++) drum(t + beat * 3 + k * beat * 0.25, 0.25 + k * 0.08, 110); // 작은북 몰아치기
+      // 금관 같은 짧은 화음
+      if (b % 2 === 1) for (const m of ch.slice(1)) pad(m + 12, t + beat * 2, beat * 1.8, 0.05, "square", 1600);
+    }
+    seriousLoading = oc.startRendering().then((buf) => {
+      seriousBuffer = buf;
+      if (bgmWanted && serious) playBgm();
+    });
+    return seriousLoading;
+  }
+
+  function setSerious(on) {
+    if (serious === on) return;
+    serious = on;
+    if (!ctx || !bgmWanted) return;
+    if (bgmSource) {
+      bgmSource.stop();
+      bgmSource.disconnect();
+      bgmSource = null;
+    }
+    startBgm();
+  }
+
   function playBgm() {
-    if (!bgmBuffer || bgmSource) return;
+    const buf = serious ? seriousBuffer : bgmBuffer;
+    if (!buf || bgmSource) return;
     bgmSource = ctx.createBufferSource();
-    bgmSource.buffer = bgmBuffer;
+    bgmSource.buffer = buf;
     bgmSource.loop = true; // 끊김 없이 반복
     bgmSource.connect(bgmBus);
     bgmSource.start();
@@ -178,7 +281,10 @@ const SOUND = (() => {
   function startBgm() {
     if (!ctx) return;
     bgmWanted = true;
-    if (bgmBuffer) playBgm();
+    if (serious) {
+      if (seriousBuffer) playBgm();
+      else makeSerious();
+    } else if (bgmBuffer) playBgm();
     else loadBgm();
   }
 
@@ -203,5 +309,5 @@ const SOUND = (() => {
     if (ctx) bgmBus.gain.setTargetAtTime(on ? BGM_VOL : 0, ctx.currentTime, 0.05);
   }
 
-  return { unlock, sfx, startBgm, stopBgm, setSfx, setBgm, prefs };
+  return { unlock, sfx, startBgm, stopBgm, setSfx, setBgm, setSerious, prefs };
 })();

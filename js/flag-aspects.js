@@ -1,5 +1,6 @@
 // 국기 이미지의 가로/세로 비율 (flags/*.png 에서 계산)
 const FLAG_ASPECT = {
+  aq: 1.5,
   ae: 2.0,
   af: 1.502,
   al: 1.397,
@@ -54,6 +55,7 @@ const FLAG_ASPECT = {
   fr: 1.502,
   ga: 1.333,
   gb: 2.0,
+  gl: 1.502,
   ge: 1.502,
   gh: 1.502,
   gm: 1.502,
@@ -83,6 +85,16 @@ const FLAG_ASPECT = {
   kh: 1.561,
   kp: 2.0,
   kr: 1.502,
+  "kr-gojoseon": 1.502,
+  "kr-goguryeo": 1.502,
+  "kr-baekje": 1.502,
+  "kr-silla": 1.502,
+  "kr-gaya": 1.502,
+  "kr-balhae": 1.502,
+  "kr-goryeo": 1.502,
+  "kr-joseon": 1.502,
+  "kr-daehanjeguk": 1.502,
+
   kw: 2.0,
   kz: 2.0,
   la: 1.502,
